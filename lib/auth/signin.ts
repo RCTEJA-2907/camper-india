@@ -1,13 +1,13 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { db, schema } from "../db";
-import type { User } from "../types";
 import type { GoogleProfile } from "./google";
 import { setPendingSignup, setSession } from "./session";
+import { afterLogin } from "./next";
 
 const { users } = schema;
 
-export const homeFor = (u: Pick<User, "role">) => (u.role === "host" ? "/host" : "/");
+export { homeFor } from "./next";
 
 /**
  * After Google has vouched for someone: sign in a known account (matched by Google id, then by
@@ -27,7 +27,7 @@ export async function signInWithGoogle(p: GoogleProfile): Promise<string> {
   }
   if (user) {
     await setSession(user.id);
-    return homeFor(user);
+    return afterLogin(user);
   }
   await setPendingSignup({
     via: "google",

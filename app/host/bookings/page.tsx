@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 const ORDER: BookingTab[] = ["requests", "upcoming", "ongoing", "past", "cancelled"];
 
 export default async function HostBookings({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const host = await requireUser("host");
+  const host = await requireUser("host", "/host/bookings");
   const today = todayIso();
   const rows = await listBookings({ hostId: host.id });
   const byTab = Object.fromEntries(ORDER.map((t) => [t, rows.filter((r) => bookingTab(r.booking, today) === t)])) as Record<BookingTab, typeof rows>;
