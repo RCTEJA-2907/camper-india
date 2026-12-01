@@ -29,7 +29,7 @@ What the repo does for you:
 2. **Create bucket** named `camper-uploads`, location hint **Asia-Pacific**.
 3. R2 → **Manage API tokens** → **Create API token**, permission **Object Read & Write**, limited to that bucket.
    Copy the **Access Key ID**, **Secret Access Key** and the **S3 endpoint** (`https://<account-id>.r2.cloudflarestorage.com`).
-4. Optional, after the domain is live: bucket → Settings → **Custom domain** `media.<your-domain>`, and set `S3_PUBLIC_URL` to it so images load straight from Cloudflare's CDN.
+4. Optional, after the domain is live: bucket → Settings → **Custom domain** `media.camperindia.com`, and set `S3_PUBLIC_URL` to it so images load straight from Cloudflare's CDN.
 
 ## 3. App: Railway
 
@@ -41,7 +41,7 @@ What the repo does for you:
    |---|---|
    | `DATABASE_URL` | from Neon |
    | `AUTH_SECRET` | output of `openssl rand -base64 32` |
-   | `APP_URL` | `https://<your-domain>` (or the Railway URL until the domain is ready) |
+   | `APP_URL` | `https://camperindia.com` (use the Railway URL until the domain is connected) |
    | `ANTHROPIC_API_KEY` | from console.anthropic.com |
    | `S3_BUCKET` | `camper-uploads` |
    | `S3_ENDPOINT` | R2 S3 endpoint |
@@ -58,13 +58,24 @@ Until the Google and WhatsApp keys are in, nobody can sign in on production. For
 To load the demo vans into the production database once (this **wipes all data** in it, so only on an empty database):
 `DATABASE_URL='<neon url>' npm run seed` from your Mac.
 
-## 4. Domain
+## 4. Domain: camperindia.com (bought on Cloudflare)
 
-1. Buy the domain (Cloudflare Registrar for .com; .in at a registrar that sells it, then move DNS to Cloudflare).
-2. Railway service → Settings → Networking → **Custom Domain** → add `yourdomain.in` and `www.yourdomain.in`. Railway shows a CNAME target for each.
-3. Cloudflare → your domain → **DNS**: add those CNAME records (Cloudflare flattens the CNAME on the root). Set the proxy to **DNS only** (grey cloud) until Railway shows the certificate as issued.
-4. Set `APP_URL=https://yourdomain.in` in Railway, and add `https://yourdomain.in/api/auth/google/callback` as an authorised redirect URI in Google Cloud.
+1. Railway service → Settings → Networking → **Custom Domain**: add `camperindia.com`, then `www.camperindia.com`. For each, Railway shows a CNAME target (like `abc123.up.railway.app`) and a TXT verification record.
+2. Cloudflare → camperindia.com → **DNS → Records**, add what Railway shows:
+
+   | Type | Name | Target | Proxy |
+   |---|---|---|---|
+   | CNAME | `@` | Railway's target for camperindia.com | DNS only (grey cloud) |
+   | CNAME | `www` | Railway's target for www | DNS only (grey cloud) |
+   | TXT | the name Railway gives | the value Railway gives | n/a |
+
+   Cloudflare allows a CNAME on the root (`@`) and flattens it. Keep the grey cloud until Railway shows the certificate as issued. You can switch to orange (proxied) afterwards, with SSL/TLS mode **Full (strict)**.
+3. Railway Variables: `APP_URL=https://camperindia.com`.
+4. Google Cloud Console → Credentials → your OAuth client:
+   - Authorised JavaScript origin: `https://camperindia.com`
+   - Authorised redirect URI: `https://camperindia.com/api/auth/google/callback`
+5. Optional: redirect `www` to the bare domain with a Cloudflare Redirect Rule (www.camperindia.com/* → https://camperindia.com/${1}, 301).
 
 ## Costs to expect at launch
 
-Railway Hobby about $5-10/month, Neon free, R2 free up to 10 GB, domain about ₹800-1,200/year, plus Claude API usage per AI listing.
+Railway Hobby about $5-10/month, Neon free, R2 free up to 10 GB, domain about $10.50/year (camperindia.com at Cloudflare), plus Claude API usage per AI listing.
