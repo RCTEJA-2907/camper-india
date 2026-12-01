@@ -3,6 +3,7 @@ import { CheckCircle2 } from "lucide-react";
 import { getPendingSignup } from "@/lib/auth/session";
 import { formatPhone } from "@/lib/phone";
 import { changeSignupPhone } from "../login/actions";
+import { phoneVerificationRequired } from "@/lib/auth/config";
 import { Avatar } from "../components/Avatar";
 import { AuthShell } from "../login/AuthShell";
 import { GoogleIcon } from "../login/BrandIcons";
@@ -14,15 +15,17 @@ export const dynamic = "force-dynamic";
 export default async function Signup() {
   const p = await getPendingSignup();
   if (!p) redirect("/login");
-  const step = p.phone ? 2 : 1;
+  // With phone verification switched off, Google sign-ups go straight to their details.
+  const skipPhone = !p.phone && p.via === "google" && !phoneVerificationRequired();
+  const step = p.phone || skipPhone ? 2 : 1;
 
   return (
     <AuthShell
       title={<>Almost there. <span className="text-sunset">One last thing.</span></>}
-      subtitle="Hosts and renters share a verified mobile number, so plans and pick-ups never get lost."
+      subtitle={skipPhone ? "Tell us a little about you and you're in." : "Hosts and renters share a verified mobile number, so plans and pick-ups never get lost."}
     >
       <div>
-        <p className="eyebrow">Step {step} of 2</p>
+        <p className="eyebrow">{skipPhone ? "Last step" : `Step ${step} of 2`}</p>
         <h2 className="mt-1 text-3xl font-extrabold">{step === 1 ? "Add your mobile number" : "Tell us about you"}</h2>
       </div>
 
@@ -41,7 +44,9 @@ export default async function Signup() {
         </div>
       )}
 
-      {step === 1 ? (
+      {skipPhone ? (
+        <SignupForm name={p.name} email={p.email} askPhone />
+      ) : step === 1 ? (
         <div className="space-y-3">
           <p className="text-sm text-stone-600">Every Camper India account needs a mobile number. We&apos;ll send a code on WhatsApp to confirm it&apos;s yours.</p>
           <PhoneCodeForm purpose="signup" submitLabel="Verify number" />

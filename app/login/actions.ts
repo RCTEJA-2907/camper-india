@@ -7,7 +7,7 @@ import { normalizePhone } from "@/lib/phone";
 import { sendOtp, verifyOtp } from "@/lib/auth/otp";
 import { getPendingSignup, setPendingSignup, setSession } from "@/lib/auth/session";
 import { homeFor, signInWithGoogle } from "@/lib/auth/signin";
-import { googleMode } from "@/lib/auth/config";
+import { googleMode, phoneVerificationRequired } from "@/lib/auth/config";
 
 const { users } = schema;
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -74,11 +74,20 @@ export async function changeSignupPhone() {
 
 export type SignupState = { error?: string };
 
-/** Last step: name, role and city. Needs a verified phone in the pending sign-up. */
+/**
+ * Last step: name, role and city. Needs a verified phone in the pending sign-up, unless phone
+ * verification is switched off; then a Google sign-up may leave an unverified number (or none).
+ */
 export async function completeSignup(_prev: SignupState, fd: FormData): Promise<SignupState> {
   const pending = await getPendingSignup();
   if (!pending) redirect("/login?error=expired");
-  if (!pending.phone) return { error: "Verify your phone number first." };
+  let unverifiedPhone: string | null = null;
+  if (!pending.phone) {
+    if (phoneVerificationRequired() || pending.via !== "google") return { error: "Verify your phone number first." };
+    const typed = str(fd, "phone");
+    unverifiedPhone = typed ? normalizePhone(typed) : null;
+    if (typed && !unverifiedPhone) return { error: "Enter a valid mobile number, e.g. 98765 43210, or leave it empty." };
+  }
   const name = str(fd, "name");
   if (!name) return { error: "Tell us your name." };
   const role = str(fd, "role") === "host" ? "host" : "renter";
@@ -94,7 +103,9 @@ export async function completeSignup(_prev: SignupState, fd: FormData): Promise<
       name,
       role,
       city: str(fd, "city") || null,
-      phone: pending.phone,
+      phone: pending.phone ?? null,
+      phoneVerifiedAt: pending.phone ? new Date().toISOString() : null,
+      unverifiedPhone,
       email,
       googleSub: pending.googleSub ?? null,
       avatarUrl: pending.avatarUrl ?? null,

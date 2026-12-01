@@ -42,7 +42,8 @@ One codebase serves both roles; it can later be wrapped as two mobile apps (Reac
 - **Google**: OpenID Connect with PKCE. Known Google account (or a demo/WhatsApp account with the same verified email)
   → logged in; otherwise `/signup`, which **requires adding and verifying a mobile number** before the account exists.
   If that number already has an account, Google is linked to it.
-- `users.phone` is `NOT NULL UNIQUE`: no account exists without a verified phone.
+- `users.phone` is `UNIQUE` and holds verified numbers only.
+- **Phone verification switch** (`PHONE_VERIFICATION=on|off`): unset means on whenever WhatsApp codes work, and off in production until the WhatsApp keys are added. While it's off, Google sign-ups skip verification and may type a number, which is saved in `users.unverified_phone` and never used to sign in. Adding the WhatsApp keys turns verification back on for new sign-ups.
 - Sessions are random tokens in an httpOnly cookie, stored hashed in `sessions` (30 days). Codes are stored hashed in
   `otp_codes`: 10 minute expiry, 5 wrong tries, one resend per 30 s, 5 codes per number per hour.
 - Code: `lib/auth/` (config, sessions, OTP, WhatsApp sender, Google), `app/login/`, `app/signup/`, `app/api/auth/google/`.

@@ -13,13 +13,16 @@ export const offerStatusEnum = pgEnum("offer_status", ["pending", "accepted", "d
 
 const createdAt = () => timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow();
 
-// Every account has a verified phone number (E.164, e.g. +919876543210). People sign in with a
-// WhatsApp code to that number or with Google; Google sign-ups must add and verify a phone first.
+// Accounts have a verified phone number (E.164, e.g. +919876543210). People sign in with a
+// WhatsApp code to that number or with Google; Google sign-ups add and verify a phone first.
+// While phone verification is switched off (PHONE_VERIFICATION, see lib/auth/config.ts), Google
+// sign-ups can skip it: `phone` stays empty and any number they type goes in `unverified_phone`.
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
-  phone: text("phone").notNull().unique(),
-  phoneVerifiedAt: timestamp("phone_verified_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+  phone: text("phone").unique(), // verified only
+  phoneVerifiedAt: timestamp("phone_verified_at", { withTimezone: true, mode: "string" }).defaultNow(),
+  unverifiedPhone: text("unverified_phone"), // typed at sign-up while verification is off; never used to sign in
   email: text("email").unique(), // optional; set from Google
   googleSub: text("google_sub").unique(), // Google account id, once linked
   avatarUrl: text("avatar_url"),

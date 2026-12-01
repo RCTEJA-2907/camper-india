@@ -3,7 +3,7 @@ import { useActionState } from "react";
 import { Loader2 } from "lucide-react";
 import { completeSignup, type SignupState } from "../login/actions";
 
-export function SignupForm({ name, email }: { name?: string; email?: string }) {
+export function SignupForm({ name, email, askPhone }: { name?: string; email?: string; askPhone?: boolean }) {
   const [state, action, pending] = useActionState(completeSignup, {} as SignupState);
   return (
     <form action={action} className="space-y-3">
@@ -16,6 +16,13 @@ export function SignupForm({ name, email }: { name?: string; email?: string }) {
           <label className="block"><span className="label">Email (optional)</span><input name="email" type="email" autoComplete="email" className="input" /></label>
         )}
       </div>
+      {askPhone && (
+        <label className="block">
+          <span className="label">Mobile number (optional)</span>
+          <input name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" className="input" />
+          <span className="mt-1 block text-xs text-stone-500">So hosts and renters can reach you about a trip. We&apos;ll ask you to verify it on WhatsApp later.</span>
+        </label>
+      )}
       <fieldset>
         <span className="label">I want to</span>
         <div className="grid grid-cols-2 gap-3">
