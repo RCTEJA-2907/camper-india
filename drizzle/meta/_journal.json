@@ -15,6 +15,13 @@
       "when": 1796104174768,
       "tag": "0001_availability_constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796106972587,
+      "tag": "0002_auth_phone_google",
+      "breakpoints": true
     }
   ]
 }

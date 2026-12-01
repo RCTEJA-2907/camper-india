@@ -1,63 +1,89 @@
 import { asc } from "drizzle-orm";
+import { FlaskConical } from "lucide-react";
 import { db, schema } from "@/lib/db";
-import { loginAs, signup } from "../actions";
+import { authConfig, googleMode, whatsappMode } from "@/lib/auth/config";
+import { loginAs } from "../actions";
 import { Avatar } from "../components/Avatar";
-import { Logo } from "../components/Logo";
+import { AuthShell } from "./AuthShell";
+import { GoogleIcon } from "./BrandIcons";
+import { PhoneCodeForm } from "./PhoneCodeForm";
 
 export const dynamic = "force-dynamic";
 
-export default async function Login({ searchParams }: { searchParams: Promise<{ need?: string }> }) {
-  const { need } = await searchParams;
-  const users = await db.select().from(schema.users).orderBy(asc(schema.users.role), asc(schema.users.name));
+const ERRORS: Record<string, string> = {
+  google: "Google sign-in didn't go through. Try again, or use WhatsApp.",
+  google_off: "Google sign-in isn't available right now. Use WhatsApp instead.",
+  expired: "Your sign-up timed out. Please start again.",
+};
+
+export default async function Login({ searchParams }: { searchParams: Promise<{ need?: string; error?: string }> }) {
+  const { need, error } = await searchParams;
+  const google = googleMode();
+  const whatsapp = whatsappMode();
+  const users = authConfig.demoLogin
+    ? await db.select().from(schema.users).orderBy(asc(schema.users.role), asc(schema.users.name))
+    : [];
+  const mocked = [google === "mock" && "Google", whatsapp === "mock" && "WhatsApp"].filter(Boolean);
 
   return (
-    <div className="mx-auto grid max-w-5xl overflow-hidden rounded-3xl bg-white shadow-[0_30px_60px_-30px_rgba(28,25,23,0.4)] ring-1 ring-stone-900/[0.06] lg:grid-cols-[1fr_1.1fr]">
-      <section className="bg-night relative hidden overflow-hidden p-10 text-white lg:flex lg:flex-col lg:justify-between">
-        <img src="/seed/van1-camp.svg" alt="" className="absolute inset-0 h-full w-full object-cover opacity-70" />
-        <div className="absolute inset-0 bg-gradient-to-t from-ink-900 via-ink-900/40 to-transparent" />
-        <div className="relative"><Logo light /></div>
-        <div className="relative space-y-3">
-          <h1 className="text-4xl leading-tight font-extrabold">The road is calling. <span className="text-sunset">Pack light.</span></h1>
-          <p className="text-white/75">Rent a home on wheels or earn from yours. One account, both sides.</p>
-        </div>
-      </section>
+    <AuthShell
+      title={<>The road is calling. <span className="text-sunset">Pack light.</span></>}
+      subtitle="Rent a home on wheels or earn from yours. Renters and hosts use the same login."
+    >
+      {need && (
+        <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-200">
+          That page needs a {need} account.
+        </p>
+      )}
+      {error && ERRORS[error] && (
+        <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 ring-1 ring-rose-200">{ERRORS[error]}</p>
+      )}
 
-      <div className="space-y-8 p-6 sm:p-10">
-        {need && (
-          <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-200">
-            That page needs a {need} account.
+      <section className="space-y-5">
+        <div>
+          <p className="eyebrow">Welcome</p>
+          <h2 className="mt-1 text-3xl font-extrabold">Log in or sign up</h2>
+        </div>
+
+        {google !== "off" && (
+          <>
+            <a href="/api/auth/google" className="btn-outline w-full gap-3 py-3 text-base">
+              <GoogleIcon /> Continue with Google
+            </a>
+            <div className="flex items-center gap-3 text-xs font-semibold tracking-wider text-stone-400 uppercase">
+              <span className="h-px flex-1 bg-stone-200" /> or use your phone <span className="h-px flex-1 bg-stone-200" />
+            </div>
+          </>
+        )}
+
+        {whatsapp !== "off" ? (
+          <PhoneCodeForm purpose="login" />
+        ) : (
+          <p className="text-sm text-stone-500">WhatsApp login isn&apos;t set up yet.</p>
+        )}
+
+        <p className="text-xs leading-relaxed text-stone-500">
+          Every account needs a verified mobile number, so hosts and renters can reach each other on the road.
+          New here? We&apos;ll set up your account after you verify.
+        </p>
+
+        {mocked.length > 0 && (
+          <p className="flex items-start gap-2 rounded-xl bg-stone-50 px-4 py-3 text-xs text-stone-600 ring-1 ring-stone-200">
+            <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-stone-400" />
+            <span>
+              <span className="font-bold">Dev mode:</span> {mocked.join(" and ")} {mocked.length > 1 ? "are" : "is"} simulated.
+              Add the keys from <code>.env.example</code> to use the real thing.
+            </span>
           </p>
         )}
-        <section className="space-y-4">
-          <div>
-            <p className="eyebrow">Welcome</p>
-            <h2 className="mt-1 text-3xl font-extrabold">Create an account</h2>
-          </div>
-          <form action={signup} className="space-y-3">
-            <label className="block"><span className="label">Name</span><input name="name" required className="input" /></label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block"><span className="label">Email</span><input name="email" type="email" required className="input" /></label>
-              <label className="block"><span className="label">City</span><input name="city" className="input" /></label>
-            </div>
-            <fieldset>
-              <span className="label">I want to</span>
-              <div className="grid grid-cols-2 gap-3">
-                {([["renter", "Rent a van", "Find your next road trip"], ["host", "List my van", "Earn when you're not using it"]] as const).map(([v, t, d], i) => (
-                  <label key={v} className="cursor-pointer rounded-2xl p-4 ring-1 ring-stone-200 transition hover:ring-stone-400 has-[:checked]:bg-brand-50 has-[:checked]:ring-2 has-[:checked]:ring-brand-500">
-                    <input type="radio" name="role" value={v} defaultChecked={i === 0} className="sr-only" />
-                    <span className="block font-bold">{t}</span>
-                    <span className="block text-xs text-stone-500">{d}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <button className="btn w-full py-3">Continue</button>
-          </form>
-        </section>
+      </section>
 
+      {users.length > 0 && (
         <section className="space-y-3 border-t border-stone-100 pt-8">
-          <h2 className="font-display text-xl font-bold">Or jump in with a demo account</h2>
-          <p className="text-sm text-stone-500">Sign in as anyone to try both sides. Real login (phone OTP) comes later.</p>
+          <h2 className="flex items-center gap-2 font-display text-xl font-bold">
+            Demo accounts <span className="rounded-full bg-stone-100 px-2 py-0.5 font-sans text-[11px] font-bold tracking-wide text-stone-500 uppercase">dev only</span>
+          </h2>
+          <p className="text-sm text-stone-500">Skip the code and jump in as anyone to try both sides. Hidden in production.</p>
           <ul className="grid gap-2 sm:grid-cols-2">
             {users.map((u) => (
               <li key={u.id}>
@@ -78,7 +104,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             ))}
           </ul>
         </section>
-      </div>
-    </div>
+      )}
+    </AuthShell>
   );
 }

@@ -13,14 +13,39 @@ export const offerStatusEnum = pgEnum("offer_status", ["pending", "accepted", "d
 
 const createdAt = () => timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow();
 
+// Every account has a verified phone number (E.164, e.g. +919876543210). People sign in with a
+// WhatsApp code to that number or with Google; Google sign-ups must add and verify a phone first.
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
-  email: text("email").notNull().unique(),
+  phone: text("phone").notNull().unique(),
+  phoneVerifiedAt: timestamp("phone_verified_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+  email: text("email").unique(), // optional; set from Google
+  googleSub: text("google_sub").unique(), // Google account id, once linked
+  avatarUrl: text("avatar_url"),
   role: roleEnum("role").notNull(),
   city: text("city"),
   createdAt: createdAt(),
 });
+
+// Login sessions. The cookie holds a random token; only its SHA-256 hash is stored here.
+export const sessions = pgTable("sessions", {
+  id: text("id").primaryKey(), // sha256(token), hex
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }).notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("sessions_user_idx").on(t.userId)]);
+
+// One-time codes sent over WhatsApp. Only an HMAC of the code is stored.
+export const otpCodes = pgTable("otp_codes", {
+  id: serial("id").primaryKey(),
+  phone: text("phone").notNull(),
+  codeHash: text("code_hash").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true, mode: "string" }),
+  createdAt: createdAt(),
+}, (t) => [index("otp_codes_phone_idx").on(t.phone, t.createdAt)]);
 
 export const vans = pgTable("vans", {
   id: serial("id").primaryKey(),
