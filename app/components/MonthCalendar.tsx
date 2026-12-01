@@ -1,16 +1,26 @@
 "use client";
 
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { addDays, addMonths, fmtDate } from "@/lib/dates";
 import type { CalendarRange } from "@/lib/types";
 
 export type DayTone = "booked" | "requested" | "blocked" | "past" | "free";
 
 export const TONE_STYLE: Record<DayTone, string> = {
-  booked: "bg-forest-700 text-white",
-  requested: "bg-amber-200 text-amber-900",
-  blocked: "bg-stone-300 text-stone-600 line-through",
+  booked: "bg-forest-600 text-white font-bold",
+  requested: "bg-amber-300 text-amber-950 font-bold",
+  blocked: "bg-[repeating-linear-gradient(135deg,#e7e5e4_0_4px,#f5f5f4_4px_8px)] text-stone-400 line-through",
   past: "text-stone-300",
-  free: "bg-white text-stone-800 hover:bg-brand-50",
+  free: "text-stone-900 font-semibold hover:ring-2 hover:ring-ink-900",
+};
+
+const SWATCH: Record<DayTone | "selected", string> = {
+  booked: "bg-forest-600",
+  requested: "bg-amber-300",
+  blocked: "bg-[repeating-linear-gradient(135deg,#d6d3d1_0_3px,#f5f5f4_3px_6px)]",
+  past: "bg-stone-100",
+  free: "bg-white ring-1 ring-stone-300",
+  selected: "bg-ink-900",
 };
 
 /** Which range (if any) covers day d. Confirmed bookings and blocks beat pending requests. */
@@ -27,9 +37,14 @@ interface Props {
   title?: (d: string) => string | undefined;
   selected?: (d: string) => "start" | "end" | "inside" | null;
   onDayClick?: (d: string) => void;
+  hideTitle?: boolean;
 }
 
-export function MonthCalendar({ month, tone, title, selected, onDayClick }: Props) {
+export function MonthTitle({ month }: { month: string }) {
+  return <p className="font-display text-base font-bold">{fmtDate(month, { month: "long", year: "numeric" })}</p>;
+}
+
+export function MonthCalendar({ month, tone, title, selected, onDayClick, hideTitle }: Props) {
   const first = month;
   const next = addMonths(month, 1);
   const lead = (new Date(first + "T00:00:00Z").getUTCDay() + 6) % 7; // Monday-first
@@ -38,28 +53,35 @@ export function MonthCalendar({ month, tone, title, selected, onDayClick }: Prop
 
   return (
     <div>
-      <p className="mb-2 text-center text-sm font-semibold">{fmtDate(month, { month: "long", year: "numeric" })}</p>
-      <div className="grid grid-cols-7 gap-1 text-center text-xs">
-        {WEEKDAYS.map((w) => <div key={w} className="py-1 text-stone-400">{w}</div>)}
+      {!hideTitle && <div className="mb-3 text-center"><MonthTitle month={month} /></div>}
+      <div className="grid grid-cols-7 gap-y-1 text-center text-xs">
+        {WEEKDAYS.map((w) => <div key={w} className="pb-1 text-[11px] font-bold text-stone-400">{w}</div>)}
         {Array.from({ length: lead }).map((_, i) => <div key={"x" + i} />)}
         {days.map((d) => {
           const t = tone(d);
           const sel = selected?.(d);
           const clickable = onDayClick && t !== "past";
+          const edge = sel === "start" || sel === "end";
           return (
-            <button
-              type="button"
+            <div
               key={d}
-              data-date={d}
-              title={title?.(d)}
-              disabled={!clickable}
-              onClick={() => onDayClick?.(d)}
-              className={`aspect-square rounded-md text-sm transition ${TONE_STYLE[t]} ${
-                sel === "start" || sel === "end" ? "!bg-brand-600 !text-white ring-2 ring-brand-600" : sel === "inside" ? "!bg-brand-100 !text-brand-700" : ""
-              } ${clickable ? "cursor-pointer" : "cursor-default"}`}
+              className={`px-0.5 ${sel === "inside" ? "bg-brand-100" : ""} ${sel === "start" ? "rounded-l-full bg-gradient-to-r from-transparent from-50% to-brand-100 to-50%" : ""} ${
+                sel === "end" ? "rounded-r-full bg-gradient-to-l from-transparent from-50% to-brand-100 to-50%" : ""
+              }`}
             >
-              {Number(d.slice(8))}
-            </button>
+              <button
+                type="button"
+                data-date={d}
+                title={title?.(d)}
+                disabled={!clickable}
+                onClick={() => onDayClick?.(d)}
+                className={`mx-auto flex aspect-square w-full max-w-11 items-center justify-center rounded-full text-sm transition ${
+                  edge ? "!bg-ink-900 font-bold !text-white !no-underline" : sel === "inside" ? "!bg-transparent font-semibold !text-brand-800" : TONE_STYLE[t]
+                } ${clickable ? "cursor-pointer" : "cursor-default"}`}
+              >
+                {Number(d.slice(8))}
+              </button>
+            </div>
           );
         })}
       </div>
@@ -69,10 +91,10 @@ export function MonthCalendar({ month, tone, title, selected, onDayClick }: Prop
 
 export function Legend({ items }: { items: [DayTone | "selected", string][] }) {
   return (
-    <div className="flex flex-wrap gap-3 text-xs text-stone-600">
+    <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium text-stone-600">
       {items.map(([t, label]) => (
-        <span key={label} className="flex items-center gap-1">
-          <span className={`inline-block h-3 w-3 rounded-sm ring-1 ring-stone-200 ${t === "selected" ? "bg-brand-600" : TONE_STYLE[t].split(" ")[0]}`} />
+        <span key={label} className="flex items-center gap-1.5">
+          <span className={`inline-block h-3.5 w-3.5 rounded-full ${SWATCH[t]}`} />
           {label}
         </span>
       ))}
@@ -80,11 +102,13 @@ export function Legend({ items }: { items: [DayTone | "selected", string][] }) {
   );
 }
 
-export function MonthNav({ month, setMonth, min }: { month: string; setMonth: (m: string) => void; min: string }) {
+export function MonthNav({ month, setMonth, min, children }: { month: string; setMonth: (m: string) => void; min: string; children?: React.ReactNode }) {
+  const cls = "grid h-9 w-9 cursor-pointer place-items-center rounded-full ring-1 ring-stone-300 transition hover:bg-stone-100 hover:ring-stone-900 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent";
   return (
-    <div className="flex justify-between">
-      <button type="button" className="btn-outline px-3 py-1" disabled={month <= min} onClick={() => setMonth(addMonths(month, -1))}>‹</button>
-      <button type="button" className="btn-outline px-3 py-1" onClick={() => setMonth(addMonths(month, 1))}>›</button>
+    <div className="flex items-center justify-between">
+      <button type="button" aria-label="Previous month" className={cls} disabled={month <= min} onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft className="h-4 w-4" /></button>
+      {children}
+      <button type="button" aria-label="Next month" className={cls} onClick={() => setMonth(addMonths(month, 1))}><ChevronRight className="h-4 w-4" /></button>
     </div>
   );
 }

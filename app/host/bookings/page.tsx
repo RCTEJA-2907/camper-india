@@ -2,7 +2,7 @@ import { requireUser } from "@/lib/auth";
 import { listBookings } from "@/lib/queries";
 import { bookingTab, TAB_LABELS, type BookingTab } from "@/lib/bookings";
 import { todayIso } from "@/lib/dates";
-import { BookingList, Tabs } from "../../components/BookingList";
+import { BookingList, PageHeader, Tabs } from "../../components/BookingList";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +19,10 @@ export default async function HostBookings({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Bookings</h1>
+      <PageHeader eyebrow="Host" title="Bookings" sub="Every request and trip across your vans." />
       <Tabs base="/host/bookings" active={active} tabs={ORDER.map((t) => ({ key: t, label: TAB_LABELS[t], count: byTab[t].length }))} />
       {active === "ongoing" && byTab.ongoing.length > 0 && (
-        <p className="text-sm text-stone-500">When a van is back, open the booking and enter the kilometres driven to close it.</p>
+        <p className="rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-900 ring-1 ring-indigo-100">When a van is back, open the booking and enter the kilometres driven to close it.</p>
       )}
       <BookingList rows={byTab[active]} viewer="host" empty="Nothing here right now." />
     </div>

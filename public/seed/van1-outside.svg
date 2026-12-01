@@ -1,10 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="#bae6fd"/>
-<circle cx="640" cy="120" r="55" fill="#fde68a"/>
-<path d="M0 380 L150 220 L280 330 L420 180 L600 360 L800 240 V600 H0Z" fill="#94a3b8"/>
-<rect y="420" width="800" height="180" fill="#e2e8f0"/>
-<g transform="translate(180 300)"><rect x="0" y="40" width="430" height="150" rx="28" fill="#f8fafc"/>
-<path d="M330 40 H390 Q430 40 430 90 V110 H330Z" fill="#cbd5e1"/><rect x="40" y="70" width="110" height="55" rx="8" fill="#cbd5e1"/>
-<rect x="170" y="70" width="120" height="55" rx="8" fill="#cbd5e1"/><rect x="0" y="140" width="430" height="16" fill="#ea580c"/>
-<rect x="30" y="20" width="180" height="22" rx="6" fill="#ea580c"/>
-<circle cx="90" cy="195" r="36" fill="#1c1917"/><circle cx="90" cy="195" r="14" fill="#a8a29e"/>
-<circle cx="340" cy="195" r="36" fill="#1c1917"/><circle cx="340" cy="195" r="14" fill="#a8a29e"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="ssky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dd3fc"/><stop offset=".6" stop-color="#fbcfe8"/><stop offset="1" stop-color="#fed7aa"/></linearGradient>
+<radialGradient id="ssun"><stop offset="0" stop-color="#fff1c1"/><stop offset=".35" stop-color="#fff1c1" stop-opacity=".9"/><stop offset="1" stop-color="#fff1c1" stop-opacity="0"/></radialGradient>
+<linearGradient id="sglass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e293b"/><stop offset=".55" stop-color="#334155"/><stop offset=".56" stop-color="#475569"/><stop offset="1" stop-color="#1e293b"/></linearGradient>
+<linearGradient id="shaze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/></linearGradient></defs><rect width="800" height="600" fill="url(#ssky)"/><circle cx="620" cy="150" r="150" fill="url(#ssun)"/><circle cx="620" cy="150" r="44" fill="#fff1c1"/>
+<g fill="#fff" opacity=".7"><ellipse cx="160" cy="110" rx="70" ry="16"/><ellipse cx="200" cy="96" rx="40" ry="16"/><ellipse cx="420" cy="70" rx="50" ry="10"/></g>
+<path d="M0 330 L60 250 L150 170 L230 230 L330 120 L430 220 L520 150 L640 240 L720 160 L800 210 L800 330 V600 H0Z" fill="#a5b4fc"/><path d="M122 204 L150 170 L178 204 L162 196 L150 208 L136 198Z" fill="#ffffff"/><path d="M302 154 L330 120 L358 154 L342 146 L330 158 L316 148Z" fill="#ffffff"/><path d="M492 184 L520 150 L548 184 L532 176 L520 188 L506 178Z" fill="#ffffff"/><path d="M692 194 L720 160 L748 194 L732 186 L720 198 L706 188Z" fill="#ffffff"/><rect y="150" width="800" height="250" fill="url(#shaze)"/>
+<path d="M0 360 L90 300 L200 240 L310 310 L420 250 L560 320 L680 260 L800 300 L800 360 V600 H0Z" fill="#6366f1"/><path d="M0 420 L0 380 L140 330 L260 370 L400 340 L520 380 L660 345 L800 370 L800 420 V600 H0Z" fill="#312e81"/><rect y="455" width="800" height="145" fill="#365314"/><rect y="478" width="800" height="70" fill="#3f3f46"/>
+<g stroke="#fde68a" stroke-width="5" stroke-dasharray="40 30"><path d="M0 513 H800"/></g><rect y="474" width="800" height="5" fill="#d4d4d8"/><g transform="translate(200 532)"><g><ellipse cx="190" cy="26" rx="209.00000000000003" ry="12" fill="#000" opacity=".22"/><rect x="40" y="-172" width="200" height="12" rx="4" fill="#475569"/>
+<path d="M0 -20 V-142 Q0 -160 18 -160 H270 Q300 -160 318 -134 L360 -98 Q380 -90 380 -66 V-20 Z" fill="#f8fafc"/>
+<path d="M0 -70 H388 V-52 H0Z" fill="#f4511e"/><path d="M0 -46 H388 V-40 H0Z" fill="#f4511e" opacity=".5"/>
+<rect x="26" y="-132" width="94" height="52" rx="10" fill="url(#sglass)"/><rect x="138" y="-132" width="94" height="52" rx="10" fill="url(#sglass)"/><path d="M280 -144 H304 Q314 -144 322 -130 L350 -100 H280Z" fill="url(#sglass)"/>
+<path d="M260 -134 V-24" stroke="#000" stroke-opacity=".12" stroke-width="2"/>
+<path d="M0 -24 H388 V-14 Q388 -8 380 -8 H0Z" fill="#1f2937"/>
+<circle cx="382" cy="-78" r="7" fill="#fef3c7"/><circle cx="382" cy="-78" r="3.5" fill="#fff"/><circle cx="84" cy="0" r="30" fill="#111827"/><circle cx="84" cy="0" r="14.399999999999999" fill="#9ca3af"/><circle cx="84" cy="0" r="5.3999999999999995" fill="#374151"/><circle cx="300" cy="0" r="30" fill="#111827"/><circle cx="300" cy="0" r="14.399999999999999" fill="#9ca3af"/><circle cx="300" cy="0" r="5.3999999999999995" fill="#374151"/></g></g></svg>

@@ -5,7 +5,7 @@ import { estimateTrip, inr } from "@/lib/pricing";
 import { addDays, daysBetween, eachDay, fmtDate, monthStart } from "@/lib/dates";
 import type { CalendarRange } from "@/lib/types";
 import { requestBooking } from "@/app/actions";
-import { Legend, MonthCalendar, MonthNav, rangeOn } from "@/app/components/MonthCalendar";
+import { Legend, MonthCalendar, MonthNav, MonthTitle, rangeOn } from "@/app/components/MonthCalendar";
 
 interface Props {
   vanId: number;
@@ -50,25 +50,53 @@ export function BookingWidget(p: Props) {
   }
 
   return (
-    <form action={action} className="card space-y-4">
+    <form action={action} className="card space-y-5 p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04),0_24px_48px_-20px_rgba(28,25,23,0.3)]">
       <input type="hidden" name="vanId" value={p.vanId} />
       <input type="hidden" name="start_date" value={start} />
       <input type="hidden" name="end_date" value={end} />
       <div>
-        <p className="text-2xl font-bold">
-          {inr(p.agreedPrice)} <span className="text-sm font-normal text-stone-500">/ day</span>
+        <p className="font-display text-3xl font-extrabold">
+          {inr(p.agreedPrice)} <span className="font-sans text-base font-medium text-stone-500">/ day</span>
         </p>
-        {negotiated && <p className="text-sm text-forest-700">Your agreed price (listed at <s>{inr(p.listedPrice)}</s>)</p>}
-        <p className="text-sm text-stone-500">
+        {negotiated && (
+          <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-forest-50 px-2.5 py-1 text-xs font-bold text-forest-700 ring-1 ring-forest-100">
+            Your agreed price · listed at <s className="font-medium">{inr(p.listedPrice)}</s>
+          </p>
+        )}
+        <p className="mt-1 text-sm text-stone-500">
           {p.kmPerDay} km/day included · {inr(p.extraKmRate)}/km after that
           {p.minDays > 1 && <> · min {p.minDays} days</>}
         </p>
       </div>
 
-      <div className="space-y-2">
-        <MonthNav month={month} setMonth={setMonth} min={monthStart(p.today)} />
+      <div className="overflow-hidden rounded-2xl ring-1 ring-stone-300">
+        <div className="grid grid-cols-2 divide-x divide-stone-300 border-b border-stone-300">
+          <div className={`px-4 py-2.5 ${!start ? "bg-brand-50/60" : ""}`}>
+            <span className="block text-[11px] font-extrabold tracking-wide uppercase">Pick-up</span>
+            <span className={`text-sm ${start ? "font-semibold" : "text-stone-400"}`}>{start ? fmtDate(start, { weekday: "short", day: "numeric", month: "short" }) : "Tap a date"}</span>
+          </div>
+          <div className={`px-4 py-2.5 ${start && !end ? "bg-brand-50/60" : ""}`}>
+            <span className="block text-[11px] font-extrabold tracking-wide uppercase">Drop-off</span>
+            <span className={`text-sm ${end ? "font-semibold" : "text-stone-400"}`}>{end ? fmtDate(end, { weekday: "short", day: "numeric", month: "short" }) : start ? "Tap a date" : "—"}</span>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 divide-x divide-stone-300">
+          <label className="block px-4 py-2.5"><span className="block text-[11px] font-extrabold tracking-wide uppercase">Guests</span>
+            <input type="number" name="guests" min={1} max={p.seats} defaultValue={2} className="w-full bg-transparent text-sm font-semibold outline-none" />
+          </label>
+          <label className="block px-4 py-2.5"><span className="block text-[11px] font-extrabold tracking-wide uppercase">Est. total km</span>
+            <input type="number" name="est_km" min={0} step={50} value={km} onChange={(e) => setKm(Number(e.target.value))} className="w-full bg-transparent text-sm font-semibold outline-none" />
+          </label>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <MonthNav month={month} setMonth={setMonth} min={monthStart(p.today)}>
+          <MonthTitle month={month} />
+        </MonthNav>
         <MonthCalendar
           month={month}
+          hideTitle
           tone={(d) => (d < p.today ? "past" : rangeOn(p.ranges, d) ? "blocked" : "free")}
           title={(d) => (rangeOn(p.ranges, d) ? "Not available" : undefined)}
           selected={(d) => (d === start ? "start" : d === end ? "end" : start && end && d > start && d < end ? "inside" : null)}
@@ -77,23 +105,8 @@ export function BookingWidget(p: Props) {
         <Legend items={[["free", "Available"], ["blocked", "Not available"], ["selected", "Your trip"]]} />
       </div>
 
-      <div className="grid grid-cols-2 gap-2 text-sm">
-        <div className="rounded-lg border border-stone-300 px-3 py-2">
-          <span className="label">Pick-up</span>{start ? fmtDate(start, { weekday: "short", day: "numeric", month: "short" }) : "Tap a date"}
-        </div>
-        <div className="rounded-lg border border-stone-300 px-3 py-2">
-          <span className="label">Drop-off</span>{end ? fmtDate(end, { weekday: "short", day: "numeric", month: "short" }) : start ? "Tap a date" : "—"}
-        </div>
-        <label><span className="label">Guests</span>
-          <input type="number" name="guests" min={1} max={p.seats} defaultValue={2} className="input" />
-        </label>
-        <label><span className="label">Est. total km</span>
-          <input type="number" name="est_km" min={0} step={50} value={km} onChange={(e) => setKm(Number(e.target.value))} className="input" />
-        </label>
-      </div>
-
       {days > 0 && !problem && (
-        <dl className="space-y-1 border-t border-stone-100 pt-3 text-sm">
+        <dl className="space-y-2 border-t border-stone-200 pt-4 text-sm">
           <Row k={`${inr(p.agreedPrice)} × ${days} day${days > 1 ? "s" : ""}`} v={inr(est.base)} />
           <Row k={`${est.includedKm} km included`} v="₹0" />
           {est.extraKm > 0 && <Row k={`${est.extraKm} extra km × ${inr(p.extraKmRate)}`} v={inr(est.extraKmCost)} />}
@@ -101,24 +114,24 @@ export function BookingWidget(p: Props) {
           <Row k="Refundable deposit" v={inr(p.deposit)} />
         </dl>
       )}
-      {(problem || state?.error) && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{problem ?? state?.error}</p>}
+      {(problem || state?.error) && <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 ring-1 ring-rose-100">{problem ?? state?.error}</p>}
 
       {p.canBook ? (
-        <button className="btn w-full" disabled={!start || !end || !!problem || pending}>
+        <button className="btn w-full py-3.5 text-base" disabled={!start || !end || !!problem || pending}>
           {pending ? "Sending…" : start && end ? "Request to book" : "Pick your dates"}
         </button>
       ) : (
-        <a href="/login" className="btn w-full">Log in as a renter to book</a>
+        <a href="/login" className="btn w-full py-3.5 text-base">Log in as a renter to book</a>
       )}
-      <p className="text-center text-xs text-stone-400">You won&apos;t be charged yet. The host confirms first.</p>
-      {start && !end && <p className="text-center text-xs text-stone-500">Now tap your drop-off day (earliest {fmtDate(addDays(start, p.minDays))}).</p>}
+      <p className="text-center text-xs text-stone-500">You won&apos;t be charged yet. The host confirms first.</p>
+      {start && !end && <p className="text-center text-xs font-semibold text-brand-700">Now tap your drop-off day (earliest {fmtDate(addDays(start, p.minDays))}).</p>}
     </form>
   );
 }
 
 function Row({ k, v, bold }: { k: string; v: string; bold?: boolean }) {
   return (
-    <div className={`flex justify-between ${bold ? "border-t border-stone-100 pt-2 font-bold" : ""}`}>
+    <div className={`flex justify-between ${bold ? "border-t border-stone-200 pt-3 text-base font-extrabold" : ""}`}>
       <dt className={bold ? "" : "text-stone-600"}>{k}</dt>
       <dd>{v}</dd>
     </div>
