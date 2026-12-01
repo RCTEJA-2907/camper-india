@@ -5,13 +5,19 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { get, run, UPLOAD_DIR } from "@/lib/db";
+import { and, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { db, schema, UPLOAD_DIR, type Tx } from "@/lib/db";
 import { clearSession, requireUser, setSession } from "@/lib/auth";
 import { FACILITY_BY_KEY } from "@/lib/facilities";
-import { daysBetween, estimateTrip } from "@/lib/pricing";
+import { estimateTrip } from "@/lib/pricing";
 import { detectPlatform } from "@/lib/ai-listing";
 import { agreedPrice } from "@/lib/queries";
-import type { Booking, Message, User, Van } from "@/lib/types";
+import { bookingProblem } from "@/lib/availability";
+import { allowedActions, type BookingAction } from "@/lib/bookings";
+import { addDays, daysBetween } from "@/lib/dates";
+import type { BookingStatus, VanType } from "@/lib/types";
+
+const { users, vans, vanMedia, bookings, bookingEvents, vanBlocks, reviews, conversations, messages } = schema;
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const num = (fd: FormData, k: string) => {
@@ -22,10 +28,9 @@ const num = (fd: FormData, k: string) => {
 // ---------- auth (demo) ----------
 
 export async function loginAs(fd: FormData) {
-  const id = num(fd, "userId");
-  if (!get("SELECT id FROM users WHERE id = ?", id)) redirect("/login");
-  await setSession(id);
-  const u = get<User>("SELECT * FROM users WHERE id = ?", id)!;
+  const u = await db.query.users.findFirst({ where: eq(users.id, num(fd, "userId")) });
+  if (!u) redirect("/login");
+  await setSession(u.id);
   redirect(u.role === "host" ? "/host" : "/");
 }
 
@@ -34,12 +39,13 @@ export async function signup(fd: FormData) {
   const email = str(fd, "email").toLowerCase();
   const role = str(fd, "role") === "host" ? "host" : "renter";
   if (!name || !email) redirect("/login?error=missing");
-  const existing = get<User>("SELECT * FROM users WHERE email = ?", email);
-  const id = existing
-    ? existing.id
-    : Number(run("INSERT INTO users (name, email, role, city) VALUES (?, ?, ?, ?)", name, email, role, str(fd, "city") || null).lastInsertRowid);
-  await setSession(id);
-  redirect(role === "host" ? "/host" : "/");
+  const [u] = await db
+    .insert(users)
+    .values({ name, email, role, city: str(fd, "city") || null })
+    .onConflictDoUpdate({ target: users.email, set: { name } })
+    .returning();
+  await setSession(u.id);
+  redirect(u.role === "host" ? "/host" : "/");
 }
 
 export async function logout() {
@@ -64,124 +70,236 @@ async function saveUpload(file: File): Promise<{ kind: "image" | "video"; url: s
 
 export async function createVan(fd: FormData) {
   const host = await requireUser("host");
-  const facilities = fd.getAll("facilities").map(String).filter((k) => FACILITY_BY_KEY[k]);
   const sourceVideo = str(fd, "source_video_url") || null;
+  let aiDraft: unknown = null;
+  try { aiDraft = JSON.parse(str(fd, "ai_draft") || "null"); } catch { /* ignore */ }
 
-  const res = run(
-    `INSERT INTO vans (host_id, title, description, city, state, type, make, model, year, fuel, transmission,
-      seats, sleeps, length_m, mileage_kmpl, facilities, rules, price_per_day, km_per_day, extra_km_rate, deposit,
-      source_video_url, ai_draft)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    host.id,
-    str(fd, "title") || "Untitled campervan",
-    str(fd, "description"),
-    str(fd, "city"),
-    str(fd, "state"),
-    str(fd, "type") || "campervan",
-    str(fd, "make"),
-    str(fd, "model"),
-    num(fd, "year") || null,
-    str(fd, "fuel") || "diesel",
-    str(fd, "transmission") || "manual",
-    num(fd, "seats") || 4,
-    num(fd, "sleeps") || 2,
-    num(fd, "length_m") || null,
-    num(fd, "mileage_kmpl") || null,
-    JSON.stringify(facilities),
-    str(fd, "rules"),
-    num(fd, "price_per_day"),
-    num(fd, "km_per_day"),
-    num(fd, "extra_km_rate"),
-    num(fd, "deposit"),
-    sourceVideo,
-    str(fd, "ai_draft") || null,
-  );
-  const vanId = Number(res.lastInsertRowid);
+  const [van] = await db.insert(vans).values({
+    hostId: host.id,
+    title: str(fd, "title") || "Untitled campervan",
+    description: str(fd, "description"),
+    city: str(fd, "city"),
+    state: str(fd, "state"),
+    type: (str(fd, "type") || "campervan") as VanType,
+    make: str(fd, "make"),
+    model: str(fd, "model"),
+    year: num(fd, "year") || null,
+    fuel: str(fd, "fuel") || "diesel",
+    transmission: str(fd, "transmission") || "manual",
+    seats: num(fd, "seats") || 4,
+    sleeps: num(fd, "sleeps") || 2,
+    lengthM: num(fd, "length_m") || null,
+    mileageKmpl: num(fd, "mileage_kmpl") || null,
+    facilities: fd.getAll("facilities").map(String).filter((k) => FACILITY_BY_KEY[k]),
+    rules: str(fd, "rules"),
+    pricePerDay: num(fd, "price_per_day"),
+    kmPerDay: num(fd, "km_per_day"),
+    extraKmRate: num(fd, "extra_km_rate"),
+    deposit: num(fd, "deposit"),
+    minDays: Math.max(1, num(fd, "min_days") || 1),
+    sourceVideoUrl: sourceVideo,
+    aiDraft,
+  }).returning();
 
-  let sort = 0;
+  const media: (typeof vanMedia.$inferInsert)[] = [];
   for (const f of fd.getAll("media")) {
     const saved = await saveUpload(f as File);
-    if (saved) run("INSERT INTO van_media (van_id, kind, url, sort) VALUES (?,?,?,?)", vanId, saved.kind, saved.url, sort++);
+    if (saved) media.push({ vanId: van.id, kind: saved.kind, url: saved.url, sort: media.length });
   }
-  if (sourceVideo) {
-    const { embedUrl } = detectPlatform(sourceVideo);
-    if (embedUrl) run("INSERT INTO van_media (van_id, kind, url, sort) VALUES (?,?,?,?)", vanId, "embed", embedUrl, sort++);
-  }
+  const embed = sourceVideo ? detectPlatform(sourceVideo).embedUrl : null;
+  if (embed) media.push({ vanId: van.id, kind: "embed", url: embed, sort: media.length });
+  if (media.length) await db.insert(vanMedia).values(media);
 
   revalidatePath("/");
-  redirect(`/vans/${vanId}?created=1`);
+  redirect(`/vans/${van.id}?created=1`);
+}
+
+async function ownVan(vanId: number, hostId: number) {
+  const van = await db.query.vans.findFirst({ where: and(eq(vans.id, vanId), eq(vans.hostId, hostId)) });
+  if (!van) throw new Error("Van not found");
+  return van;
+}
+
+// ---------- host: availability ----------
+
+export type FormState = { error?: string; ok?: string } | undefined;
+
+/** Block days on the calendar. `end` is the last blocked day (inclusive), as the host picks it. */
+export async function blockDates(_: FormState, fd: FormData): Promise<FormState> {
+  const host = await requireUser("host");
+  const van = await ownVan(num(fd, "vanId"), host.id);
+  const start = str(fd, "start");
+  const end = addDays(str(fd, "end") || start, 1);
+  if (!start || end <= start) return { error: "Pick the days to block." };
+  const clash = await db
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(and(eq(bookings.vanId, van.id), inArray(bookings.status, ["accepted"]), lt(bookings.startDate, end), gt(bookings.endDate, start)))
+    .limit(1);
+  if (clash.length) return { error: "There's a confirmed booking on those days. Cancel it first if you need the van." };
+  await db.insert(vanBlocks).values({ vanId: van.id, startDate: start, endDate: end, note: str(fd, "note") });
+  revalidatePath(`/host/vans/${van.id}/calendar`);
+  revalidatePath(`/vans/${van.id}`);
+  return { ok: "Dates blocked." };
+}
+
+export async function unblockDates(fd: FormData) {
+  const host = await requireUser("host");
+  const van = await ownVan(num(fd, "vanId"), host.id);
+  await db.delete(vanBlocks).where(and(eq(vanBlocks.id, num(fd, "blockId")), eq(vanBlocks.vanId, van.id)));
+  revalidatePath(`/host/vans/${van.id}/calendar`);
+  revalidatePath(`/vans/${van.id}`);
+}
+
+export async function updateBookingRules(fd: FormData) {
+  const host = await requireUser("host");
+  const van = await ownVan(num(fd, "vanId"), host.id);
+  await db.update(vans).set({ minDays: Math.max(1, Math.min(60, num(fd, "min_days") || 1)) }).where(eq(vans.id, van.id));
+  revalidatePath(`/host/vans/${van.id}/calendar`);
+  revalidatePath(`/vans/${van.id}`);
 }
 
 // ---------- bookings ----------
 
-export async function requestBooking(fd: FormData) {
+export async function requestBooking(_: FormState, fd: FormData): Promise<FormState> {
   const renter = await requireUser("renter");
-  const van = get<Van>("SELECT * FROM vans WHERE id = ?", num(fd, "vanId"));
-  if (!van) redirect("/");
+  const van = await db.query.vans.findFirst({ where: eq(vans.id, num(fd, "vanId")) });
+  if (!van) return { error: "Van not found." };
   const start = str(fd, "start_date");
   const end = str(fd, "end_date");
-  if (!start || !end || end <= start) redirect(`/vans/${van.id}?error=dates`);
-  const days = daysBetween(start, end);
-  const estKm = num(fd, "est_km");
-  const price = agreedPrice(van, renter.id);
-  const est = estimateTrip({ ...van, price_per_day: price }, days, estKm);
-  run(
-    `INSERT INTO bookings (van_id, renter_id, start_date, end_date, guests, est_km, price_per_day, quoted_total)
-     VALUES (?,?,?,?,?,?,?,?)`,
-    van.id, renter.id, start, end, Math.max(1, num(fd, "guests")), estKm, price, est.total,
-  );
-  redirect("/trips?requested=1");
+  const problem = await bookingProblem(van, start, end);
+  if (problem) return { error: problem };
+  const guests = Math.max(1, num(fd, "guests"));
+  if (guests > van.seats) return { error: `This van seats ${van.seats} while driving.` };
+
+  const dup = await db.query.bookings.findFirst({
+    where: and(eq(bookings.vanId, van.id), eq(bookings.renterId, renter.id), eq(bookings.status, "requested"),
+      lt(bookings.startDate, end), gt(bookings.endDate, start)),
+  });
+  if (dup) return { error: "You already have a request for these dates." };
+
+  const estKm = Math.max(0, num(fd, "est_km"));
+  const rates = { pricePerDay: await agreedPrice(van, renter.id), kmPerDay: van.kmPerDay, extraKmRate: van.extraKmRate };
+  const est = estimateTrip(rates, daysBetween(start, end), estKm);
+  const id = await db.transaction(async (tx) => {
+    const [b] = await tx.insert(bookings).values({
+      vanId: van.id, renterId: renter.id, startDate: start, endDate: end, guests, estKm, ...rates, quotedTotal: est.total,
+    }).returning({ id: bookings.id });
+    await tx.insert(bookingEvents).values({ bookingId: b.id, actorId: renter.id, status: "requested", note: str(fd, "note") });
+    return b.id;
+  });
+  redirect(`/bookings/${id}?new=1`);
 }
 
-export async function setBookingStatus(fd: FormData) {
+async function logEvent(tx: Tx, bookingId: number, actorId: number | null, status: BookingStatus, note = "") {
+  await tx.insert(bookingEvents).values({ bookingId, actorId, status, note });
+}
+
+/** One entry point for every status change, so the rules in lib/bookings.ts are always enforced. */
+export async function updateBooking(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
-  const b = get<Booking & { host_id: number }>(
-    "SELECT b.*, v.host_id FROM bookings b JOIN vans v ON v.id = b.van_id WHERE b.id = ?",
-    num(fd, "bookingId"),
-  );
-  const status = str(fd, "status");
-  if (!b) return;
-  const hostMove = user.id === b.host_id && (status === "accepted" || status === "declined");
-  const renterMove = user.id === b.renter_id && status === "cancelled";
-  if (hostMove || renterMove) run("UPDATE bookings SET status = ? WHERE id = ?", status, b.id);
+  const action = str(fd, "action") as BookingAction;
+  const note = str(fd, "note");
+  const [row] = await db
+    .select({ b: bookings, van: vans, reviewed: sql<boolean>`EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = ${bookings.id})` })
+    .from(bookings)
+    .innerJoin(vans, eq(vans.id, bookings.vanId))
+    .where(eq(bookings.id, num(fd, "bookingId")));
+  if (!row) return { error: "Booking not found." };
+  const { b, van } = row;
+  if (!allowedActions(b, { userId: user.id, hostId: van.hostId, reviewed: row.reviewed }).includes(action)) {
+    return { error: "That isn't possible for this booking any more. Refresh the page." };
+  }
+
+  try {
+    await db.transaction(async (tx) => {
+      const set = (status: BookingStatus, extra: Partial<typeof bookings.$inferInsert> = {}) =>
+        tx.update(bookings).set({ status, updatedAt: sql`now()`, ...extra }).where(eq(bookings.id, b.id));
+
+      if (action === "accept") {
+        const problem = await bookingProblem(van, b.startDate, b.endDate, { tx, ignoreBookingId: b.id });
+        if (problem) throw new UserError(problem);
+        await set("accepted"); // the bookings_no_overlap constraint is the final guard against races
+        await logEvent(tx, b.id, user.id, "accepted", note);
+        // Other requests for the same days can't happen any more.
+        const losers = await tx
+          .update(bookings)
+          .set({ status: "declined", updatedAt: sql`now()` })
+          .where(and(eq(bookings.vanId, van.id), eq(bookings.status, "requested"), ne(bookings.id, b.id),
+            lt(bookings.startDate, b.endDate), gt(bookings.endDate, b.startDate)))
+          .returning({ id: bookings.id });
+        for (const l of losers) await logEvent(tx, l.id, null, "declined", "Those dates were booked by another traveller.");
+      } else if (action === "decline") {
+        await set("declined");
+        await logEvent(tx, b.id, user.id, "declined", note);
+      } else if (action === "cancel") {
+        await set("cancelled");
+        await logEvent(tx, b.id, user.id, "cancelled", note || (user.id === b.renterId ? "Cancelled by renter" : "Cancelled by host"));
+      } else if (action === "complete") {
+        const actualKm = Math.max(0, num(fd, "actual_km"));
+        if (!fd.get("actual_km")) throw new UserError("Enter the kilometres driven.");
+        const days = daysBetween(b.startDate, b.endDate);
+        const final = estimateTrip(b, days, actualKm).total;
+        await set("completed", { actualKm, finalTotal: final });
+        await logEvent(tx, b.id, user.id, "completed", note || `${actualKm} km driven`);
+      } else if (action === "review") {
+        await tx.insert(reviews).values({
+          vanId: van.id, userId: user.id, bookingId: b.id,
+          rating: Math.min(5, Math.max(1, num(fd, "rating") || 5)), comment: note,
+        });
+      }
+    });
+  } catch (e) {
+    if (e instanceof UserError) return { error: e.message };
+    if ((e as { code?: string }).code === "23P01" || (e as { cause?: { code?: string } }).cause?.code === "23P01") {
+      return { error: "Another booking was just confirmed for these dates." };
+    }
+    throw e;
+  }
+
+  revalidatePath(`/bookings/${b.id}`);
   revalidatePath("/host");
+  revalidatePath("/host/bookings");
   revalidatePath("/trips");
+  revalidatePath(`/vans/${van.id}`);
+  return { ok: action === "review" ? "Thanks for the review!" : "Booking updated." };
 }
 
-export async function addReview(fd: FormData) {
-  const renter = await requireUser("renter");
-  const booking = get<Booking>(
-    "SELECT * FROM bookings WHERE id = ? AND renter_id = ? AND status = 'accepted'",
-    num(fd, "bookingId"),
-    renter.id,
-  );
-  if (!booking) return;
-  if (get("SELECT id FROM reviews WHERE booking_id = ?", booking.id)) return;
-  const rating = Math.min(5, Math.max(1, num(fd, "rating")));
-  run(
-    "INSERT INTO reviews (van_id, user_id, booking_id, rating, comment) VALUES (?,?,?,?,?)",
-    booking.van_id, renter.id, booking.id, rating, str(fd, "comment"),
-  );
-  revalidatePath(`/vans/${booking.van_id}`);
-  revalidatePath("/trips");
-}
+class UserError extends Error {}
 
 // ---------- messaging & bargaining ----------
 
+async function findOrCreateConversation(vanId: number, renterId: number, hostId: number) {
+  await db.insert(conversations).values({ vanId, renterId, hostId }).onConflictDoNothing();
+  const c = await db.query.conversations.findFirst({ where: and(eq(conversations.vanId, vanId), eq(conversations.renterId, renterId)) });
+  return c!;
+}
+
 export async function startConversation(fd: FormData) {
   const renter = await requireUser("renter");
-  const van = get<Van>("SELECT * FROM vans WHERE id = ?", num(fd, "vanId"));
+  const van = await db.query.vans.findFirst({ where: eq(vans.id, num(fd, "vanId")) });
   if (!van) redirect("/");
-  run("INSERT OR IGNORE INTO conversations (van_id, renter_id, host_id) VALUES (?,?,?)", van.id, renter.id, van.host_id);
-  const c = get<{ id: number }>("SELECT id FROM conversations WHERE van_id = ? AND renter_id = ?", van.id, renter.id)!;
+  const c = await findOrCreateConversation(van.id, renter.id, van.hostId);
+  redirect(`/messages/${c.id}`);
+}
+
+/** Open the chat about a booking (works for either side). */
+export async function openBookingChat(fd: FormData) {
+  const user = await requireUser();
+  const [row] = await db
+    .select({ b: bookings, hostId: vans.hostId })
+    .from(bookings)
+    .innerJoin(vans, eq(vans.id, bookings.vanId))
+    .where(and(eq(bookings.id, num(fd, "bookingId")), or(eq(bookings.renterId, user.id), eq(vans.hostId, user.id))));
+  if (!row) redirect("/");
+  const c = await findOrCreateConversation(row.b.vanId, row.b.renterId, row.hostId);
   redirect(`/messages/${c.id}`);
 }
 
 async function conversationFor(userId: number, conversationId: number) {
-  return get<{ id: number; renter_id: number; host_id: number; van_id: number }>(
-    "SELECT * FROM conversations WHERE id = ? AND (renter_id = ? OR host_id = ?)",
-    conversationId, userId, userId,
-  );
+  return db.query.conversations.findFirst({
+    where: and(eq(conversations.id, conversationId), or(eq(conversations.renterId, userId), eq(conversations.hostId, userId))),
+  });
 }
 
 export async function sendMessage(fd: FormData) {
@@ -191,31 +309,35 @@ export async function sendMessage(fd: FormData) {
   const body = str(fd, "body");
   const offer = num(fd, "offer") || null;
   if (!body && !offer) return;
-  if (offer) {
-    // A new offer replaces any older pending one in this chat.
-    run("UPDATE messages SET offer_status = 'declined' WHERE conversation_id = ? AND offer_status = 'pending'", c.id);
-  }
-  run(
-    "INSERT INTO messages (conversation_id, sender_id, body, offer_price_per_day, offer_status) VALUES (?,?,?,?,?)",
-    c.id, user.id, body, offer, offer ? "pending" : null,
-  );
+  await db.transaction(async (tx) => {
+    if (offer) {
+      // A new offer replaces any older pending one in this chat.
+      await tx.update(messages).set({ offerStatus: "declined" })
+        .where(and(eq(messages.conversationId, c.id), eq(messages.offerStatus, "pending")));
+    }
+    await tx.insert(messages).values({
+      conversationId: c.id, senderId: user.id, body, offerPricePerDay: offer, offerStatus: offer ? "pending" : null,
+    });
+  });
   revalidatePath(`/messages/${c.id}`);
 }
 
 export async function respondToOffer(fd: FormData) {
   const user = await requireUser();
-  const m = get<Message>("SELECT * FROM messages WHERE id = ?", num(fd, "messageId"));
-  if (!m || m.offer_status !== "pending" || m.sender_id === user.id) return;
-  const c = await conversationFor(user.id, m.conversation_id);
+  const m = await db.query.messages.findFirst({ where: eq(messages.id, num(fd, "messageId")) });
+  if (!m || m.offerStatus !== "pending" || m.senderId === user.id) return;
+  const c = await conversationFor(user.id, m.conversationId);
   if (!c) return;
   const accept = str(fd, "decision") === "accept";
-  run("UPDATE messages SET offer_status = ? WHERE id = ?", accept ? "accepted" : "declined", m.id);
-  run(
-    "INSERT INTO messages (conversation_id, sender_id, body) VALUES (?,?,?)",
-    c.id, user.id,
-    accept
-      ? `Deal! ₹${m.offer_price_per_day!.toLocaleString("en-IN")}/day is accepted. Book from the van page and this price applies.`
-      : "Sorry, I can't do that price.",
-  );
+  await db.transaction(async (tx) => {
+    await tx.update(messages).set({ offerStatus: accept ? "accepted" : "declined" }).where(eq(messages.id, m.id));
+    await tx.insert(messages).values({
+      conversationId: c.id,
+      senderId: user.id,
+      body: accept
+        ? `Deal! ₹${m.offerPricePerDay!.toLocaleString("en-IN")}/day is accepted. Book from the van page and this price applies.`
+        : "Sorry, I can't do that price.",
+    });
+  });
   revalidatePath(`/messages/${c.id}`);
 }

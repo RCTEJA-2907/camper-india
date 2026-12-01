@@ -85,20 +85,18 @@ export interface TripEstimate {
   total: number;
 }
 
-export function daysBetween(start: string, end: string): number {
-  const ms = new Date(end).getTime() - new Date(start).getTime();
-  return Number.isFinite(ms) ? Math.max(1, Math.round(ms / 86_400_000)) : 1;
+export interface Rates {
+  pricePerDay: number;
+  kmPerDay: number;
+  extraKmRate: number;
 }
 
-export function estimateTrip(
-  van: { price_per_day: number; km_per_day: number; extra_km_rate: number },
-  days: number,
-  estKm: number,
-): TripEstimate {
-  const includedKm = van.km_per_day * days;
-  const extraKm = Math.max(0, estKm - includedKm);
-  const base = van.price_per_day * days;
-  const extraKmCost = extraKm * van.extra_km_rate;
+/** Trip price: price/day × days, plus extra km beyond the free allowance. Also used for the final bill. */
+export function estimateTrip(rates: Rates, days: number, km: number): TripEstimate {
+  const includedKm = rates.kmPerDay * days;
+  const extraKm = Math.max(0, km - includedKm);
+  const base = rates.pricePerDay * days;
+  const extraKmCost = extraKm * rates.extraKmRate;
   return { days, includedKm, extraKm, base, extraKmCost, total: base + extraKmCost };
 }
 

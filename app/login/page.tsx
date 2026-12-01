@@ -1,12 +1,12 @@
-import { all } from "@/lib/db";
-import type { User } from "@/lib/types";
+import { asc } from "drizzle-orm";
+import { db, schema } from "@/lib/db";
 import { loginAs, signup } from "../actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ need?: string }> }) {
   const { need } = await searchParams;
-  const users = all<User>("SELECT * FROM users ORDER BY role, name");
+  const users = await db.select().from(schema.users).orderBy(asc(schema.users.role), asc(schema.users.name));
 
   return (
     <div className="mx-auto grid max-w-3xl gap-6 md:grid-cols-2">

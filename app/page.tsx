@@ -1,16 +1,20 @@
 import { listVans } from "@/lib/queries";
 import { VAN_TYPES } from "@/lib/facilities";
 import { VanCard } from "./components/VanCard";
+import { fmtRange, todayIso } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
 export default async function Browse({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const vans = listVans({
+  const today = todayIso();
+  const datesValid = !!(sp.start && sp.end && sp.end > sp.start);
+  const vans = await listVans({
     city: sp.city,
     sleeps: Number(sp.sleeps) || undefined,
     type: sp.type || undefined,
-    maxPrice: Number(sp.maxPrice) || undefined,
+    start: datesValid ? sp.start : undefined,
+    end: datesValid ? sp.end : undefined,
   });
 
   return (
@@ -21,8 +25,10 @@ export default async function Browse({ searchParams }: { searchParams: Promise<R
           Rent campervans and motorhomes straight from their owners. Clear daily prices with free kilometres, and you can
           chat with the host to agree a deal.
         </p>
-        <form className="mt-6 grid gap-3 rounded-xl bg-white p-3 text-stone-900 sm:grid-cols-5">
+        <form className="mt-6 grid gap-3 rounded-xl bg-white p-3 text-stone-900 sm:grid-cols-4">
           <input name="city" defaultValue={sp.city} placeholder="City or state (e.g. Manali, Goa)" className="input sm:col-span-2" />
+          <input name="start" type="date" min={today} defaultValue={sp.start} aria-label="Pick-up date" className="input" />
+          <input name="end" type="date" min={today} defaultValue={sp.end} aria-label="Drop-off date" className="input" />
           <select name="sleeps" defaultValue={sp.sleeps ?? ""} className="input">
             <option value="">Any group size</option>
             {[2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>Sleeps {n}+</option>)}
@@ -31,14 +37,17 @@ export default async function Browse({ searchParams }: { searchParams: Promise<R
             <option value="">Any type</option>
             {VAN_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
           </select>
-          <button className="btn">Search</button>
+          <button className="btn sm:col-span-2">Search</button>
         </form>
       </section>
 
       <section>
         <div className="mb-4 flex items-baseline justify-between">
-          <h2 className="text-xl font-bold">{vans.length} van{vans.length === 1 ? "" : "s"} available</h2>
-          {(sp.city || sp.sleeps || sp.type) && <a href="/" className="text-sm text-brand-600">Clear filters</a>}
+          <h2 className="text-xl font-bold">
+            {vans.length} van{vans.length === 1 ? "" : "s"} available
+            {datesValid && <span className="font-normal text-stone-500"> · {fmtRange(sp.start!, sp.end!)}</span>}
+          </h2>
+          {(sp.city || sp.sleeps || sp.type || sp.start) && <a href="/" className="text-sm text-brand-600">Clear filters</a>}
         </div>
         {vans.length === 0 ? (
           <p className="card text-stone-500">No vans match yet. Try a nearby city or fewer filters.</p>

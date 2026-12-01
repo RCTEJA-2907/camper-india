@@ -22,6 +22,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <Link href="/" className="hover:text-brand-600">Browse vans</Link>
             {user?.role === "renter" && <Link href="/trips" className="hover:text-brand-600">My trips</Link>}
             {user?.role === "host" && <Link href="/host" className="hover:text-brand-600">Host dashboard</Link>}
+            {user?.role === "host" && <Link href="/host/bookings" className="hover:text-brand-600">Bookings</Link>}
             {user?.role === "host" && <Link href="/host/vans/new" className="hover:text-brand-600">List a van</Link>}
             {user && <Link href="/messages" className="hover:text-brand-600">Messages</Link>}
             {user ? (
