@@ -11,7 +11,7 @@ import { Stars } from "../components/Stars";
 export const dynamic = "force-dynamic";
 
 export default async function HostDashboard() {
-  const host = await requireUser("host");
+  const host = await requireUser("host", "/host");
   const today = todayIso();
   const [vans, rows] = await Promise.all([listVans({ hostId: host.id }), listBookings({ hostId: host.id })]);
   const requests = rows.filter((r) => bookingTab(r.booking, today) === "requests");

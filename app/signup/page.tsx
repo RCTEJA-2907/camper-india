@@ -4,6 +4,7 @@ import { getPendingSignup } from "@/lib/auth/session";
 import { formatPhone } from "@/lib/phone";
 import { changeSignupPhone } from "../login/actions";
 import { phoneVerificationRequired } from "@/lib/auth/config";
+import { peekNext } from "@/lib/auth/next";
 import { Avatar } from "../components/Avatar";
 import { AuthShell } from "../login/AuthShell";
 import { GoogleIcon } from "../login/BrandIcons";
@@ -18,6 +19,8 @@ export default async function Signup() {
   // With phone verification switched off, Google sign-ups go straight to their details.
   const skipPhone = !p.phone && p.via === "google" && !phoneVerificationRequired();
   const step = p.phone || skipPhone ? 2 : 1;
+  // Came from a host page (e.g. the "list your van" link): start them off as a host.
+  const defaultRole = (await peekNext())?.startsWith("/host") ? "host" : "renter";
 
   return (
     <AuthShell
@@ -45,7 +48,7 @@ export default async function Signup() {
       )}
 
       {skipPhone ? (
-        <SignupForm name={p.name} email={p.email} askPhone />
+        <SignupForm name={p.name} email={p.email} askPhone defaultRole={defaultRole} />
       ) : step === 1 ? (
         <div className="space-y-3">
           <p className="text-sm text-stone-600">Every Camper India account needs a mobile number. We&apos;ll send a code on WhatsApp to confirm it&apos;s yours.</p>
@@ -58,7 +61,7 @@ export default async function Signup() {
             <span className="flex-1 text-sm"><span className="font-bold">{formatPhone(p.phone!)}</span> <span className="text-stone-500">verified</span></span>
             <button className="cursor-pointer text-sm font-semibold text-stone-600 hover:text-stone-900">Change</button>
           </form>
-          <SignupForm name={p.name} email={p.email} />
+          <SignupForm name={p.name} email={p.email} defaultRole={defaultRole} />
         </div>
       )}
     </AuthShell>

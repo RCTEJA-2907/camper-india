@@ -27,9 +27,10 @@ export async function currentUser(): Promise<User | null> {
   return row?.user ?? null;
 }
 
-export async function requireUser(role?: User["role"]): Promise<User> {
+/** The signed-in user, or off to /login. Pass `next` to come back to this page after logging in. */
+export async function requireUser(role?: User["role"], next?: string): Promise<User> {
   const u = await currentUser();
-  if (!u) redirect("/login");
+  if (!u) redirect(next ? `/login?next=${encodeURIComponent(next)}` : "/login");
   if (role && u.role !== role) redirect(`/login?need=${role}`);
   return u;
 }
