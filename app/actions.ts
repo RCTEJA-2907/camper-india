@@ -1,6 +1,7 @@
 "use server";
 
 import fs from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { redirect } from "next/navigation";
@@ -91,11 +92,22 @@ export async function createVan(fd: FormData) {
     aiDraft,
   }).returning();
 
-  const media: (typeof vanMedia.$inferInsert)[] = [];
+  // Photos first (the first one is the cover), then videos, then the YouTube/Instagram embed.
+  const files: { kind: "image" | "video"; url: string }[] = [];
   for (const f of fd.getAll("media")) {
     const saved = await saveUpload(f as File);
-    if (saved) media.push({ vanId: van.id, kind: saved.kind, url: saved.url, sort: media.length });
+    if (saved) files.push(saved);
   }
+  // Frames the host kept from the AI builder, and the tour video they uploaded to it.
+  // Both already sit in data/uploads; accept only names the builder produces.
+  for (const name of fd.getAll("ai_photos").map(String)) {
+    if (/^frame-[\w-]+\.jpg$/.test(name) && existsSync(path.join(UPLOAD_DIR, name))) files.push({ kind: "image", url: `/api/uploads/${name}` });
+  }
+  const tour = str(fd, "ai_video");
+  if (/^tour-[\w-]+\.(mp4|mov|m4v|webm)$/i.test(tour) && existsSync(path.join(UPLOAD_DIR, tour))) files.push({ kind: "video", url: `/api/uploads/${tour}` });
+
+  const media: (typeof vanMedia.$inferInsert)[] = [...files.filter((m) => m.kind === "image"), ...files.filter((m) => m.kind === "video")]
+    .map((m, i) => ({ vanId: van.id, kind: m.kind, url: m.url, sort: i }));
   const embed = sourceVideo ? detectPlatform(sourceVideo).embedUrl : null;
   if (embed) media.push({ vanId: van.id, kind: "embed", url: embed, sort: media.length });
   if (media.length) await db.insert(vanMedia).values(media);

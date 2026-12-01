@@ -5,3 +5,4 @@ data/uploads
 next-env.d.ts
 *.tsbuildinfo
 .env
+data/bin

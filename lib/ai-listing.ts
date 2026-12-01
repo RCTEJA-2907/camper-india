@@ -1,19 +1,36 @@
-// Build a listing draft from a YouTube / Instagram video.
+// The contract between the AI listing builder and the host form.
 //
-// Phase 1 (now): keyword extraction over the video's title (via YouTube oEmbed) plus
-// any caption/description text the host pastes. No API keys needed.
-//
-// Phase 2 (planned): fetch the transcript + sample frames and ask an LLM (e.g. Claude,
-// with vision) to fill the same ListingDraft shape. Only `analyzeListingVideo` needs to
-// change; the host form and API route already consume ListingDraft.
+// lib/ai/analyze.ts watches the van video (frames + transcript + caption) with Claude and
+// returns a ListingDraft. The host reviews every field in app/host/vans/new/VanForm.tsx
+// before publishing. The keyword extractor below powers demo mode (no API key) and fills
+// gaps if Claude is unavailable.
 import { FACILITIES, VAN_TYPES } from "./facilities";
 import type { VanType } from "./types";
 
+export type Confidence = "high" | "medium" | "low";
+
+export interface DraftFrame {
+  name: string; // file name in data/uploads
+  url: string; // /api/uploads/<name>
+  seconds: number;
+  label?: string; // what Claude saw, e.g. "Kitchen with 2-burner stove"
+}
+
+export interface DraftCheck {
+  field: string; // a form field, e.g. "sleeps", or "facility:shower"
+  confidence: Confidence;
+  evidence: string; // where it came from, e.g. "Frame 7: bed folded out" or "Voice-over at 1:12"
+}
+
 export interface ListingDraft {
-  platform: "youtube" | "instagram" | "other";
+  engine: "claude" | "demo";
+  platform: "youtube" | "instagram" | "upload" | "other";
   embedUrl: string | null;
+  /** Uploaded tour video saved in data/uploads, added to the listing on publish. */
+  videoUpload?: string;
   title?: string;
   description?: string;
+  highlights?: string[];
   type?: VanType;
   make?: string;
   model?: string;
@@ -22,8 +39,20 @@ export interface ListingDraft {
   seats?: number;
   fuel?: string;
   transmission?: string;
+  length_m?: number;
+  mileage_kmpl?: number;
+  rules?: string;
+  city?: string;
+  state?: string;
   facilities: string[];
+  frames: DraftFrame[];
+  /** Frames Claude recommends as listing photos, best cover first. */
+  photoFrames: string[];
+  checks: DraftCheck[];
+  /** Things the video can't answer, for the host to fill in. */
+  questions: string[];
   notes: string[];
+  sources: { frames: number; transcript: "captions" | "speech" | "none"; caption: boolean };
 }
 
 export function detectPlatform(url: string): { platform: ListingDraft["platform"]; embedUrl: string | null } {
@@ -51,7 +80,7 @@ const MAKES = [
   "Maruti Eeco", "Volkswagen", "Mercedes Sprinter", "Ford Transit", "Eicher", "Ashok Leyland",
 ];
 
-async function youtubeTitle(url: string): Promise<{ title?: string; author?: string }> {
+export async function youtubeTitle(url: string): Promise<{ title?: string; author?: string }> {
   try {
     const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`, {
       signal: AbortSignal.timeout(5000),
@@ -64,25 +93,10 @@ async function youtubeTitle(url: string): Promise<{ title?: string; author?: str
   }
 }
 
-export async function analyzeListingVideo(url: string, caption = ""): Promise<ListingDraft> {
-  const { platform, embedUrl } = detectPlatform(url);
-  const notes: string[] = [];
-  let videoTitle = "";
-
-  if (platform === "youtube") {
-    const meta = await youtubeTitle(url);
-    if (meta.title) {
-      videoTitle = meta.title;
-      notes.push(`Read the YouTube title: “${meta.title}”.`);
-    } else notes.push("Couldn't read the YouTube title. Paste the description below for better results.");
-  } else if (platform === "instagram") {
-    notes.push("Instagram doesn't expose captions without an API token, so paste the caption below.");
-  } else {
-    notes.push("Not a YouTube or Instagram link. Paste a description to auto-fill.");
-  }
-
-  const text = ` ${videoTitle} ${caption} `.toLowerCase();
-  const draft: ListingDraft = { platform, embedUrl, facilities: [], notes };
+/** Keyword pass over any text (title, caption, transcript). Used in demo mode and as a fallback. */
+export function keywordDraft(rawText: string): Partial<ListingDraft> & { facilities: string[] } {
+  const text = ` ${rawText} `.toLowerCase();
+  const draft: Partial<ListingDraft> & { facilities: string[] } = { facilities: [] };
 
   const has = (phrase: string) =>
     new RegExp(`(^|[^a-z0-9])${phrase.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}([^a-z0-9]|$)`).test(text);
@@ -111,15 +125,5 @@ export async function analyzeListingVideo(url: string, caption = ""): Promise<Li
   else if (/\b(ev|electric)\b/.test(text)) draft.fuel = "electric";
   if (has("automatic")) draft.transmission = "automatic";
   else if (has("manual")) draft.transmission = "manual";
-
-  if (videoTitle) draft.title = videoTitle.slice(0, 80);
-  if (caption.trim()) draft.description = caption.trim().slice(0, 1000);
-
-  const found = draft.facilities.length + ["sleeps", "make", "type", "year"].filter((k) => k in draft).length;
-  notes.push(
-    found
-      ? `Found ${found} detail(s). Check them before publishing.`
-      : "Couldn't find details in the text. Fill the form by hand.",
-  );
   return draft;
 }

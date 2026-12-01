@@ -53,6 +53,37 @@ One codebase serves both roles; it can later be wrapped as two mobile apps (Reac
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Meta Business account (verified) → developers.facebook.com app with the WhatsApp product → API Setup gives the Phone number ID; create a System User in Business Settings with `whatsapp_business_messaging` permission for a permanent token. |
 | `WHATSAPP_OTP_TEMPLATE` | WhatsApp Manager → Message templates → new template, category **Authentication**, "Copy code" button, language English. Name it `login_otp` or set this variable. |
 
+## AI listing builder (video → listing)
+
+A host uploads a walkaround video or pastes a YouTube / Instagram link on `/host/vans/new`. The app:
+
+1. **Gets the video.** Uploads stream to `data/uploads`. Links are downloaded with [yt-dlp](https://github.com/yt-dlp/yt-dlp),
+   which also gives the title, caption and any subtitles. yt-dlp is used from `PATH` if installed, otherwise the
+   standalone binary is downloaded into `data/bin` on first use. Instagram reels sometimes need a logged-in browser:
+   set `YTDLP_COOKIES_FROM_BROWSER=chrome`. If a link can't be downloaded, the host is asked to upload the file.
+2. **Cuts 8 to 20 frames** with ffmpeg (bundled via `ffmpeg-static`), evenly through the first 10 minutes.
+3. **Gets the voice-over**: the video's captions, or speech-to-text of the audio when `OPENAI_API_KEY` (or any
+   OpenAI-compatible `TRANSCRIBE_*` endpoint) is set. Claude doesn't take audio directly.
+4. **Claude watches the frames** and reads the title, caption and transcript (`claude-opus-5-5`, structured JSON output)
+   and fills every field: type, make, model, year, fuel, transmission, seats, sleeping spots, length, mileage,
+   facilities, house rules, pick-up city. It writes the title, a 120-180 word description and highlights, picks
+   the best frames as listing photos, and says where each detail came from (frame + timestamp, or a quote) with a
+   confidence level, plus questions the video can't answer.
+5. **The host reviews.** Filled fields are marked AI (and "Check" when inferred), the evidence and questions are shown,
+   frames can be kept or dropped as photos, and publishing needs a tick that the details were checked.
+
+Without `ANTHROPIC_API_KEY` it runs in **demo mode**: same flow and real frames, but the draft comes from keywords in the
+text. `AI_MOCK=1` forces demo mode even with a key. A typical run sends ~15 frames (~15k input tokens), about ₹8-10 per
+video on Claude Opus 5.5; set `ANTHROPIC_MODEL=claude-sonnet-5-5` to halve that.
+
+Code: `lib/ai/analyze.ts` (pipeline), `lib/ai/media.ts` (yt-dlp, ffmpeg), `lib/ai/claude.ts` (prompt + schema),
+`lib/ai/transcribe.ts`, `app/api/ai/`, `app/host/vans/new/AiBuilder.tsx` (intake, progress, review).
+
+| Key | Needed for | Where to get it |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | Real AI (otherwise demo mode) | console.anthropic.com → API keys. Add billing credit. |
+| `OPENAI_API_KEY` | Optional: voice-over of uploads and reels without captions | platform.openai.com → API keys (Whisper). |
+
 ## Availability and bookings
 
 - Dates are `[pick-up, drop-off)`: the drop-off day is free for the next renter.
@@ -73,11 +104,11 @@ One codebase serves both roles; it can later be wrapped as two mobile apps (Reac
 | `lib/availability.ts` | Calendar data and "can these dates be booked?" checks |
 | `lib/bookings.ts` | Booking lifecycle rules: who can accept / decline / cancel / complete / review, and when |
 | `lib/pricing.ts` | Suggested pricing rules and the trip estimate (base/day + km/day allowance + extra km) |
-| `lib/facilities.ts` | The facilities list (and keywords used by auto-fill) |
-| `lib/ai-listing.ts` | Video → listing draft. **Phase 1 stub**: reads the YouTube title + pasted caption with keyword rules |
+| `lib/facilities.ts` | The facilities list (and keywords used by demo mode) |
+| `lib/ai-listing.ts`, `lib/ai/` | Video → listing draft (see "AI listing builder") |
 | `app/actions.ts` | Writes: demo login, listings, blocking dates, booking status changes, reviews, messages, offers |
 | `app/host/bookings`, `app/bookings/[id]`, `app/trips` | Booking management for hosts and renters |
-| `app/host/vans/new/VanForm.tsx` | Host listing form with auto-fill and "Suggest a price" |
+| `app/host/vans/new/VanForm.tsx` | Host listing form with the AI builder, review marks and "Suggest a price" |
 | `app/vans/[id]` | Van page with gallery, specs, facilities, reviews and booking widget |
 | `app/messages` | Inbox and chat with price offers (accepted offer is used when the renter books) |
 
@@ -85,7 +116,7 @@ Uploads are stored in `data/uploads` and served by `app/api/uploads/[name]`.
 
 ## Not in this MVP (next steps)
 
-- **AI phase 2**: transcript + video frames → Claude (vision) fills the same `ListingDraft` in `lib/ai-listing.ts`.
+- AI builder: clean up frames the host didn't keep, run analysis as a background job for very long videos.
 - SMS fallback for numbers without WhatsApp, changing your phone number from a profile page, per-IP rate limits.
 - Payments (Razorpay) and deposits, KYC / driving licence checks.
 - Real-time chat (currently polls every 4 s), notifications, maps.
