@@ -6,6 +6,8 @@ import { FACILITIES, FACILITY_GROUPS, VAN_TYPES } from "@/lib/facilities";
 import { inr, suggestPricing, type PricingSuggestion } from "@/lib/pricing";
 import type { ListingDraft } from "@/lib/ai-listing";
 import type { VanType } from "@/lib/types";
+import { ImagePlus, Lightbulb, Sparkles } from "lucide-react";
+import { FacilityIcon } from "@/app/components/FacilityIcon";
 
 type Fields = {
   title: string; description: string; city: string; state: string; type: VanType;
@@ -96,8 +98,10 @@ export function VanForm() {
   return (
     <form action={createVan} onSubmit={() => setSubmitting(true)} className="space-y-6">
       {/* 1. Video auto-fill */}
-      <section className="card space-y-3 border-brand-500/40 bg-brand-50">
-        <h2 className="font-bold">✨ Auto-fill from a video</h2>
+      <section className="bg-night relative space-y-3 overflow-hidden rounded-3xl p-6 text-white sm:p-8">
+        <Sparkles className="absolute -top-4 -right-4 h-32 w-32 text-white/5" />
+        <h2 className="section-title flex items-center gap-2"><Sparkles className="h-5 w-5 text-brand-300" /> Auto-fill from a video</h2>
+        <p className="text-sm text-white/70">Paste your van tour and we draft the listing for you.</p>
         <input
           name="source_video_url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)}
           placeholder="https://www.youtube.com/watch?v=…  or  https://www.instagram.com/reel/…" className="input"
@@ -110,10 +114,10 @@ export function VanForm() {
           <button type="button" onClick={autofill} disabled={!videoUrl || aiBusy} className="btn">
             {aiBusy ? "Reading video…" : "Auto-fill listing"}
           </button>
-          {aiError && <span className="text-sm text-red-600">{aiError}</span>}
+          {aiError && <span className="text-sm font-medium text-rose-300">{aiError}</span>}
         </div>
         {draft && (
-          <div className="space-y-2 rounded-lg bg-white p-3 text-sm">
+          <div className="space-y-2 rounded-2xl bg-white p-4 text-sm text-stone-900">
             {draft.embedUrl && (
               <iframe src={draft.embedUrl} className="aspect-video w-full max-w-md rounded-lg bg-black" allowFullScreen />
             )}
@@ -121,14 +125,14 @@ export function VanForm() {
             <input type="hidden" name="ai_draft" value={JSON.stringify(draft)} />
           </div>
         )}
-        <p className="text-xs text-stone-500">
+        <p className="text-xs text-white/50">
           The video is also shown on your listing. This version reads the title and caption; full video understanding is coming.
         </p>
       </section>
 
       {/* 2. Basics */}
       <section className="card grid gap-4 sm:grid-cols-2">
-        <h2 className="font-bold sm:col-span-2">Basics</h2>
+        <Step n={1} title="Basics" className="sm:col-span-2" />
         <Field label="Listing title" className="sm:col-span-2"><input name="title" value={f.title} onChange={set("title")} required className="input" placeholder="e.g. Himalayan Wanderer: 4-berth Force Traveller" /></Field>
         <Field label="Description" className="sm:col-span-2"><textarea name="description" value={f.description} onChange={set("description")} rows={4} className="input" /></Field>
         <Field label="Pick-up city"><input name="city" value={f.city} onChange={set("city")} required className="input" /></Field>
@@ -137,7 +141,7 @@ export function VanForm() {
 
       {/* 3. Specs */}
       <section className="card grid gap-4 sm:grid-cols-3">
-        <h2 className="font-bold sm:col-span-3">Vehicle specs</h2>
+        <Step n={2} title="Vehicle specs" className="sm:col-span-3" />
         <Field label="Type">
           <select name="type" value={f.type} onChange={set("type")} className="input">
             {VAN_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
@@ -164,15 +168,15 @@ export function VanForm() {
 
       {/* 4. Facilities */}
       <section className="card space-y-4">
-        <h2 className="font-bold">Facilities</h2>
+        <Step n={3} title="Facilities" />
         {FACILITY_GROUPS.map((g) => (
           <div key={g}>
             <p className="label">{g}</p>
             <div className="flex flex-wrap gap-2">
               {FACILITIES.filter((x) => x.group === g).map((x) => (
-                <label key={x.key} className={`cursor-pointer rounded-full border px-3 py-1 text-sm ${facilities.has(x.key) ? "border-brand-500 bg-brand-50 text-brand-700" : "border-stone-300"}`}>
+                <label key={x.key} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${facilities.has(x.key) ? "bg-ink-900 text-white" : "bg-white ring-1 ring-stone-300 hover:ring-stone-900"}`}>
                   <input type="checkbox" name="facilities" value={x.key} checked={facilities.has(x.key)} onChange={() => toggle(x.key)} className="sr-only" />
-                  {facilities.has(x.key) ? "✓ " : ""}{x.label}
+                  <FacilityIcon k={x.key} className="h-4 w-4" />{x.label}
                 </label>
               ))}
             </div>
@@ -183,19 +187,23 @@ export function VanForm() {
 
       {/* 5. Photos & videos */}
       <section className="card space-y-2">
-        <h2 className="font-bold">Photos & videos</h2>
-        <input name="media" type="file" multiple accept="image/*,video/*" className="block text-sm" />
+        <Step n={4} title="Photos & videos" />
+        <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-stone-300 px-4 py-8 text-center transition hover:border-brand-400 hover:bg-brand-50/40">
+          <ImagePlus className="h-8 w-8 text-brand-500" />
+          <span className="text-sm font-semibold">Choose photos and videos</span>
+          <input name="media" type="file" multiple accept="image/*,video/*" className="block max-w-full text-sm file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-ink-900 file:px-4 file:py-2 file:text-sm file:font-bold file:text-white" />
+        </label>
         <p className="text-xs text-stone-500">The first photo is the cover. Short walkaround videos (MP4) work well.</p>
       </section>
 
       {/* 6. Pricing */}
       <section className="card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bold">Pricing</h2>
-          <button type="button" onClick={suggest} className="btn-outline">💡 Suggest a price</button>
+          <Step n={5} title="Pricing" />
+          <button type="button" onClick={suggest} className="btn-outline"><Lightbulb className="h-4 w-4 text-amber-500" /> Suggest a price</button>
         </div>
         {suggestion && (
-          <div className="rounded-lg bg-stone-50 p-3 text-sm">
+          <div className="rounded-2xl bg-amber-50 p-4 text-sm ring-1 ring-amber-200">
             <p className="font-semibold">Suggested {inr(suggestion.pricePerDay)}/day with {suggestion.kmPerDay} km/day free</p>
             <ul className="mt-1 grid grid-cols-2 gap-x-4 text-stone-600">
               {suggestion.breakdown.map((b) => (
@@ -214,7 +222,7 @@ export function VanForm() {
         </div>
       </section>
 
-      <button disabled={submitting} className="btn w-full py-3 text-base">{submitting ? "Publishing…" : "Publish listing"}</button>
+      <button disabled={submitting} className="btn w-full py-4 text-base">{submitting ? "Publishing…" : "Publish listing"}</button>
     </form>
   );
 }
@@ -225,5 +233,14 @@ function Field({ label, children, className = "" }: { label: string; children: R
       <span className="label">{label}</span>
       {children}
     </label>
+  );
+}
+
+function Step({ n, title, className = "" }: { n: number; title: string; className?: string }) {
+  return (
+    <h2 className={`section-title flex items-center gap-3 ${className}`}>
+      <span className="bg-sunset grid h-8 w-8 place-items-center rounded-full font-sans text-sm font-extrabold text-white">{n}</span>
+      {title}
+    </h2>
   );
 }

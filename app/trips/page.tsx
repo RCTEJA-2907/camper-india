@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { listBookings } from "@/lib/queries";
 import { bookingTab, TAB_LABELS, type BookingTab } from "@/lib/bookings";
 import { todayIso } from "@/lib/dates";
-import { BookingList, Tabs } from "../components/BookingList";
+import { BookingList, PageHeader, Tabs } from "../components/BookingList";
 
 export const dynamic = "force-dynamic";
 
@@ -20,10 +20,10 @@ export default async function Trips({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">My trips</h1>
+      <PageHeader eyebrow="Your adventures" title="My trips" />
       <Tabs base="/trips" active={active} tabs={ORDER.map((t) => ({ key: t, label: t === "requests" ? "Waiting for host" : TAB_LABELS[t], count: byTab[t].length }))} />
       <BookingList rows={byTab[active]} viewer="renter" empty="Nothing here yet." />
-      {rows.length === 0 && <p className="text-sm"><Link href="/" className="text-brand-600">Find a van →</Link></p>}
+      {rows.length === 0 && <p><Link href="/" className="btn">Find a van</Link></p>}
     </div>
   );
 }

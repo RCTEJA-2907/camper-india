@@ -11,6 +11,9 @@ import { MediaItem } from "@/app/components/Media";
 import { Stars } from "@/app/components/Stars";
 import { startConversation } from "@/app/actions";
 import { BookingWidget } from "./BookingWidget";
+import { Avatar } from "@/app/components/Avatar";
+import { FacilityIcon } from "@/app/components/FacilityIcon";
+import { BedDouble, CalendarDays, Cog, Fuel, Gauge, IndianRupee, MapPin, MessageCircle, ShieldCheck, Sparkles, Star } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -57,69 +60,97 @@ export default async function VanPage({
     ["Minimum trip", van.minDays > 1 ? `${van.minDays} days` : null],
   ];
 
+  const highlights: [React.ReactNode, string, string][] = [
+    [<BedDouble key="b" className="h-5 w-5" />, `Sleeps ${van.sleeps}`, `${van.seats} seats while driving`],
+    [<Cog key="c" className="h-5 w-5" />, cap(van.transmission), "Transmission"],
+    [<Fuel key="f" className="h-5 w-5" />, cap(van.fuel), van.mileageKmpl ? `${van.mileageKmpl} km/l` : "Fuel"],
+    [<Gauge key="g" className="h-5 w-5" />, `${van.kmPerDay} km/day`, "Included free"],
+  ];
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       {sp.created && (
-        <p className="rounded-lg bg-forest-700/10 px-4 py-3 text-sm text-forest-800">Your van is live. This is how renters see it.</p>
+        <p className="flex items-center gap-2 rounded-2xl bg-forest-50 px-5 py-4 text-sm font-semibold text-forest-800 ring-1 ring-forest-100">
+          <Sparkles className="h-4 w-4" /> Your van is live. This is how renters see it.
+        </p>
       )}
 
-      <div>
+      <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h1 className="text-3xl font-extrabold">{van.title}</h1>
+          <h1 className="max-w-3xl text-3xl leading-tight font-extrabold sm:text-5xl">{van.title}</h1>
           {user?.id === van.hostId && (
-            <a href={`/host/vans/${van.id}/calendar`} className="btn-outline">📅 Manage availability</a>
+            <a href={`/host/vans/${van.id}/calendar`} className="btn-outline"><CalendarDays className="h-4 w-4" /> Manage availability</a>
           )}
         </div>
-        <p className="mt-1 flex flex-wrap items-center gap-2 text-stone-500">
-          <Stars rating={rating} count={reviews.length} /> · {van.city}{van.state && `, ${van.state}`} · Sleeps {van.sleeps} ·
-          Hosted by {hostName}
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-600">
+          <a href="#reviews" className="underline-offset-4 hover:underline"><Stars rating={rating} count={reviews.length} /></a>
+          <span className="text-stone-300">•</span>
+          <span className="inline-flex items-center gap-1 font-semibold text-stone-800"><MapPin className="h-4 w-4" />{van.city}{van.state && `, ${van.state}`}</span>
+          <span className="text-stone-300">•</span>
+          <span className="capitalize">{van.type}</span>
         </p>
       </div>
 
       {media.length > 0 && (
-        <div className={`grid gap-2 overflow-hidden rounded-2xl ${rest.length ? "md:grid-cols-3" : ""}`}>
-          <MediaItem m={hero} className={`aspect-video h-full w-full ${rest.length ? "md:col-span-2 md:row-span-2" : ""}`} />
-          {rest.slice(0, 2).map((m) => <MediaItem key={m.id} m={m} className="aspect-video h-full w-full" />)}
+        <div className={`grid gap-2 overflow-hidden rounded-3xl ${rest.length ? "md:grid-cols-4 md:grid-rows-2" : ""} md:h-[460px]`}>
+          <MediaItem m={hero} className={`aspect-[4/3] h-full w-full md:aspect-auto ${rest.length ? "md:col-span-2 md:row-span-2" : ""}`} />
+          {rest.slice(0, 4).map((m, i) => (
+            <MediaItem
+              key={m.id}
+              m={m}
+              className={`hidden h-full w-full md:block ${rest.length === 1 ? "md:col-span-2 md:row-span-2" : rest.length === 2 || (rest.length === 3 && i === 0) ? "md:col-span-2" : ""}`}
+            />
+          ))}
         </div>
       )}
-      {rest.length > 2 && (
-        <div className="flex gap-2 overflow-x-auto">
-          {rest.slice(2).map((m) => <MediaItem key={m.id} m={m} className="h-32 w-52 shrink-0 rounded-lg" />)}
+      {rest.length > 0 && (
+        <div className={`-mt-6 flex gap-2 overflow-x-auto pb-1 ${rest.length > 4 ? "" : "md:hidden"} [scrollbar-width:none]`}>
+          {rest.map((m, i) => <MediaItem key={m.id} m={m} className={`h-28 w-40 shrink-0 rounded-xl ${i < 4 ? "md:hidden" : ""}`} />)}
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
-        <div className="space-y-8">
+      <div className="grid gap-10 lg:grid-cols-[1fr_400px] lg:gap-16">
+        <div className="space-y-10">
+          <section className="flex items-center gap-4 border-b border-stone-200 pb-8">
+            <Avatar name={hostName} size="lg" />
+            <div>
+              <p className="font-display text-xl font-bold">Hosted by {hostName}</p>
+              <p className="text-sm text-stone-500">{[van.make, van.model].filter(Boolean).join(" ")}{van.year ? ` · ${van.year}` : ""}</p>
+            </div>
+          </section>
+
+          <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {highlights.map(([icon, big, small]) => (
+              <div key={small} className="rounded-2xl bg-white p-4 ring-1 ring-stone-900/[0.06]">
+                <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-600">{icon}</span>
+                <p className="mt-3 font-bold">{big}</p>
+                <p className="text-xs text-stone-500">{small}</p>
+              </div>
+            ))}
+          </section>
+
           {van.description && (
-            <section>
-              <h2 className="mb-2 text-lg font-bold">About this van</h2>
-              <p className="whitespace-pre-line text-stone-700">{van.description}</p>
+            <section className="space-y-3">
+              <h2 className="section-title">About this van</h2>
+              <p className="text-[17px] leading-relaxed whitespace-pre-line text-stone-700">{van.description}</p>
             </section>
           )}
 
-          <section>
-            <h2 className="mb-3 text-lg font-bold">Vehicle specs</h2>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {specs.filter(([, v]) => v !== null && v !== "").map(([k, v]) => (
-                <div key={k} className="rounded-lg bg-white p-3 ring-1 ring-stone-200">
-                  <dt className="text-xs text-stone-500">{k}</dt>
-                  <dd className={`font-semibold ${/\d/.test(String(v)) ? "" : "capitalize"}`}>{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-
-          <section>
-            <h2 className="mb-3 text-lg font-bold">Facilities</h2>
-            <div className="grid gap-4 sm:grid-cols-2">
+          <section className="space-y-4">
+            <h2 className="section-title">What this van offers</h2>
+            <div className="grid gap-6 sm:grid-cols-2">
               {FACILITY_GROUPS.map((g) => {
                 const items = FACILITIES.filter((f) => f.group === g && facilities.has(f.key));
                 if (!items.length) return null;
                 return (
                   <div key={g}>
-                    <h3 className="text-sm font-semibold text-stone-500">{g}</h3>
-                    <ul className="mt-1 space-y-1">
-                      {items.map((f) => <li key={f.key}>✓ {f.label}</li>)}
+                    <h3 className="label">{g}</h3>
+                    <ul className="space-y-2.5">
+                      {items.map((f) => (
+                        <li key={f.key} className="flex items-center gap-3 text-stone-800">
+                          <span className="text-stone-500"><FacilityIcon k={f.key} /></span>{f.label}
+                        </li>
+                      ))}
                     </ul>
                   </div>
                 );
@@ -127,46 +158,71 @@ export default async function VanPage({
             </div>
           </section>
 
+          <section className="space-y-4">
+            <h2 className="section-title">Vehicle specs</h2>
+            <dl className="grid grid-cols-2 overflow-hidden rounded-2xl bg-white ring-1 ring-stone-900/[0.06] sm:grid-cols-3">
+              {specs.filter(([, v]) => v !== null && v !== "").map(([k, v]) => (
+                <div key={k} className="border-b border-r border-stone-100 p-4">
+                  <dt className="text-xs text-stone-500">{k}</dt>
+                  <dd className={`mt-0.5 font-bold ${/\d/.test(String(v)) ? "" : "capitalize"}`}>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
           {van.rules && (
-            <section>
-              <h2 className="mb-2 text-lg font-bold">House rules</h2>
-              <p className="whitespace-pre-line text-stone-700">{van.rules}</p>
+            <section className="space-y-3">
+              <h2 className="section-title">House rules</h2>
+              <p className="flex gap-3 rounded-2xl bg-amber-50 p-4 whitespace-pre-line text-amber-950 ring-1 ring-amber-100">
+                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />{van.rules}
+              </p>
             </section>
           )}
 
-          <section className="card flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="font-semibold">Want a better price or have questions?</p>
-              <p className="text-sm text-stone-500">Message {hostName} and make an offer. If they accept, that price is used when you book.</p>
+          <section className="bg-night relative overflow-hidden rounded-3xl p-6 text-white sm:p-8">
+            <IndianRupee className="absolute -right-6 -bottom-8 h-40 w-40 text-white/5" />
+            <div className="relative flex flex-wrap items-center justify-between gap-5">
+              <div className="max-w-md">
+                <p className="font-display text-2xl font-bold">Want a better price?</p>
+                <p className="mt-1 text-sm text-white/70">Message {hostName} and make an offer. If they accept, that price is used when you book.</p>
+              </div>
+              {isRenter ? (
+                <form action={startConversation}>
+                  <input type="hidden" name="vanId" value={van.id} />
+                  <button className="btn"><MessageCircle className="h-4 w-4" /> Message host</button>
+                </form>
+              ) : !user ? (
+                <a href="/login" className="btn">Log in to message</a>
+              ) : null}
             </div>
-            {isRenter ? (
-              <form action={startConversation}>
-                <input type="hidden" name="vanId" value={van.id} />
-                <button className="btn-outline">Message host</button>
-              </form>
-            ) : !user ? (
-              <a href="/login" className="btn-outline">Log in to message</a>
-            ) : null}
           </section>
 
-          <section id="reviews">
-            <h2 className="mb-3 text-lg font-bold">
-              Reviews {rating && <span className="font-normal text-stone-500">· ★ {rating.toFixed(1)} from {reviews.length}</span>}
+          <section id="reviews" className="scroll-mt-24 space-y-5">
+            <h2 className="section-title flex items-center gap-2">
+              {rating ? <><Star className="h-6 w-6 fill-current" /> {rating.toFixed(1)} · {reviews.length} review{reviews.length === 1 ? "" : "s"}</> : "Reviews"}
             </h2>
             {reviewable.map((b) => (
-              <a key={b.id} href={`/bookings/${b.id}#review`} className="card mb-4 block hover:bg-brand-50">
-                How was your trip from {fmtDate(b.startDate)}? <span className="text-brand-600">Leave a review →</span>
+              <a key={b.id} href={`/bookings/${b.id}#review`} className="flex items-center justify-between gap-3 rounded-2xl bg-brand-50 p-5 ring-1 ring-brand-100 transition hover:bg-brand-100">
+                <span>How was your trip from {fmtDate(b.startDate)}?</span><span className="font-bold text-brand-700">Leave a review →</span>
               </a>
             ))}
             {reviews.length === 0 ? (
               <p className="text-stone-500">No reviews yet.</p>
             ) : (
-              <ul className="space-y-4">
+              <ul className="grid gap-4 sm:grid-cols-2">
                 {reviews.map((r) => (
-                  <li key={r.id} className="border-b border-stone-200 pb-4">
-                    <p className="font-semibold">{r.name} <span className="text-amber-500">{"★".repeat(r.rating)}</span></p>
-                    <p className="text-xs text-stone-400">{fmtDate(r.createdAt.slice(0, 10), { month: "long", year: "numeric" })}</p>
-                    {r.comment && <p className="mt-1 text-stone-700">{r.comment}</p>}
+                  <li key={r.id} className="card space-y-3 p-5">
+                    <div className="flex items-center gap-3">
+                      <Avatar name={r.name} />
+                      <div>
+                        <p className="font-bold">{r.name}</p>
+                        <p className="text-xs text-stone-500">{fmtDate(r.createdAt.slice(0, 10), { month: "long", year: "numeric" })}</p>
+                      </div>
+                    </div>
+                    <p className="flex gap-0.5 text-amber-500">
+                      {Array.from({ length: 5 }, (_, i) => <Star key={i} className={`h-4 w-4 ${i < r.rating ? "fill-current" : "text-stone-200"}`} />)}
+                    </p>
+                    {r.comment && <p className="text-stone-700">{r.comment}</p>}
                   </li>
                 ))}
               </ul>
@@ -174,7 +230,7 @@ export default async function VanPage({
           </section>
         </div>
 
-        <aside className="lg:sticky lg:top-20 lg:self-start">
+        <aside className="lg:sticky lg:top-24 lg:self-start">
           <BookingWidget
             vanId={van.id}
             listedPrice={van.pricePerDay}
@@ -193,4 +249,8 @@ export default async function VanPage({
       </div>
     </div>
   );
+}
+
+function cap(s: string | null) {
+  return s ? s[0].toUpperCase() + s.slice(1) : "—";
 }

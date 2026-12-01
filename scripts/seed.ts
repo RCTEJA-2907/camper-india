@@ -9,6 +9,7 @@ import { Pool } from "pg";
 import * as schema from "../lib/db/schema";
 import { addDays, daysBetween, todayIso } from "../lib/dates";
 import { estimateTrip } from "../lib/pricing";
+import { drawScene, THEMES, type Theme } from "./scenes";
 
 const root = path.resolve(import.meta.dirname, "..");
 const pool = new Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://camper:camper@localhost:5432/camper" });
@@ -18,28 +19,10 @@ const { users, vans, vanMedia, bookings, bookingEvents, vanBlocks, reviews, conv
 // ---- illustrated placeholder photos (no external image hosting needed) ----
 const seedDir = path.join(root, "public", "seed");
 fs.mkdirSync(seedDir, { recursive: true });
-type Colors = { sky: string; ground: string; body: string; accent: string; sun?: string; mountains?: string; inside?: boolean };
-function scene(name: string, { sky, ground, body, accent, sun = "#fde68a", mountains = "#64748b", inside = false }: Colors) {
-  const svg = inside
-    ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="${body}"/>
-<rect x="40" y="60" width="300" height="200" rx="16" fill="${sky}"/><path d="M40 220 L140 140 L220 200 L340 120 V260 H40Z" fill="${mountains}"/>
-<rect x="40" y="380" width="720" height="180" rx="20" fill="${accent}"/><rect x="60" y="340" width="300" height="60" rx="14" fill="#f5f5f4"/>
-<rect x="420" y="80" width="340" height="250" rx="12" fill="#e7e5e4"/><rect x="440" y="100" width="140" height="210" rx="8" fill="#d6d3d1"/>
-<circle cx="680" cy="160" r="30" fill="#a8a29e"/><rect x="620" y="230" width="120" height="60" rx="6" fill="#78716c"/></svg>`
-    : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="${sky}"/>
-<circle cx="640" cy="120" r="55" fill="${sun}"/>
-<path d="M0 380 L150 220 L280 330 L420 180 L600 360 L800 240 V600 H0Z" fill="${mountains}"/>
-<rect y="420" width="800" height="180" fill="${ground}"/>
-<g transform="translate(180 300)"><rect x="0" y="40" width="430" height="150" rx="28" fill="${body}"/>
-<path d="M330 40 H390 Q430 40 430 90 V110 H330Z" fill="#cbd5e1"/><rect x="40" y="70" width="110" height="55" rx="8" fill="#cbd5e1"/>
-<rect x="170" y="70" width="120" height="55" rx="8" fill="#cbd5e1"/><rect x="0" y="140" width="430" height="16" fill="${accent}"/>
-<rect x="30" y="20" width="180" height="22" rx="6" fill="${accent}"/>
-<circle cx="90" cy="195" r="36" fill="#1c1917"/><circle cx="90" cy="195" r="14" fill="#a8a29e"/>
-<circle cx="340" cy="195" r="36" fill="#1c1917"/><circle cx="340" cy="195" r="14" fill="#a8a29e"/></g></svg>`;
-  fs.writeFileSync(path.join(seedDir, name + ".svg"), svg);
+function scene(name: string, kind: "outside" | "inside" | "camp", theme: Theme) {
+  fs.writeFileSync(path.join(seedDir, name + ".svg"), drawScene(kind, theme));
   return `/seed/${name}.svg`;
 }
-
 
 async function main() {
   await db.execute(sql`TRUNCATE users, vans, van_media, bookings, booking_events, van_blocks, reviews, conversations, messages RESTART IDENTITY CASCADE`);
@@ -70,7 +53,7 @@ async function main() {
       facilities: ["double_bed", "convertible_dinette", "bedding", "kitchen", "stove", "fridge", "sink", "toilet", "heater", "solar", "inverter", "charging", "awning", "camping_gear"],
       rules: "No smoking inside. Driver must be 25+ with 3 years of experience on hill roads.",
       price: 7800, km: 250, extra: 14, deposit: 20000,
-      colors: { sky: "#bae6fd", ground: "#e2e8f0", body: "#f8fafc", accent: "#ea580c", mountains: "#94a3b8" },
+      theme: THEMES.himalaya,
     },
     {
       host: hosts.priya, title: "Kerala Backroads Camper with AC",
@@ -80,7 +63,7 @@ async function main() {
       facilities: ["double_bed", "bunk_beds", "bedding", "kitchen", "stove", "fridge", "sink", "ac", "inverter", "charging", "tv", "pet_friendly"],
       rules: "Pets welcome with a ₹1,000 cleaning fee.",
       price: 6500, km: 250, extra: 12, deposit: 15000,
-      colors: { sky: "#a7f3d0", ground: "#65a30d", body: "#fef3c7", accent: "#15803d", mountains: "#166534" },
+      theme: THEMES.kerala,
     },
     {
       host: hosts.vikram, title: "Royal Rajasthan Motorhome (6 berth)",
@@ -90,7 +73,7 @@ async function main() {
       facilities: ["double_bed", "bunk_beds", "convertible_dinette", "bedding", "kitchen", "stove", "fridge", "microwave", "sink", "toilet", "shower", "hot_water", "ac", "solar", "inverter", "charging", "tv", "awning", "cctv"],
       rules: "Heavy vehicle: driver needs a valid licence for the class. Generator off after 10 PM.",
       price: 13500, km: 200, extra: 18, deposit: 30000,
-      colors: { sky: "#fed7aa", ground: "#fcd34d", body: "#ffffff", accent: "#b91c1c", mountains: "#d97706", sun: "#fff7ed" },
+      theme: THEMES.rajasthan,
     },
     {
       host: hosts.sara, title: "Goa Beach Pop-top for Two",
@@ -100,7 +83,7 @@ async function main() {
       facilities: ["pop_top", "bedding", "stove", "fridge", "charging", "bike_rack", "camping_gear", "pet_friendly"],
       rules: "Sand happens, but please shake out the bedding.",
       price: 3800, km: 300, extra: 10, deposit: 8000,
-      colors: { sky: "#67e8f9", ground: "#fde68a", body: "#fb7185", accent: "#0e7490", mountains: "#0891b2" },
+      theme: THEMES.goa,
     },
     {
       host: hosts.arjun, title: "Ladakh-ready 4x4 Thar with Roof Tent",
@@ -110,7 +93,7 @@ async function main() {
       facilities: ["pop_top", "bedding", "stove", "fridge", "heater", "inverter", "charging", "camping_gear", "cctv"],
       rules: "No off-roading in restricted zones.",
       price: 8200, km: 250, extra: 15, deposit: 25000,
-      colors: { sky: "#c7d2fe", ground: "#d6d3d1", body: "#3f6212", accent: "#1c1917", mountains: "#78716c", sun: "#fef9c3" },
+      theme: THEMES.ladakh,
     },
   ];
 
@@ -123,9 +106,9 @@ async function main() {
       kmPerDay: v.km, extraKmRate: v.extra, deposit: v.deposit, minDays: v.type === "motorhome" ? 3 : 2,
     }).returning();
     await db.insert(vanMedia).values([
-      { vanId: row.id, kind: "image", url: scene(`van${i + 1}-outside`, v.colors), sort: 0 },
-      { vanId: row.id, kind: "image", url: scene(`van${i + 1}-inside`, { ...v.colors, inside: true, body: "#fafaf9" }), sort: 1 },
-      { vanId: row.id, kind: "image", url: scene(`van${i + 1}-camp`, { ...v.colors, sky: "#1e293b", sun: "#f1f5f9", mountains: "#334155", ground: "#3f3f46" }), sort: 2 },
+      { vanId: row.id, kind: "image", url: scene(`van${i + 1}-outside`, "outside", v.theme), sort: 0 },
+      { vanId: row.id, kind: "image", url: scene(`van${i + 1}-inside`, "inside", v.theme), sort: 1 },
+      { vanId: row.id, kind: "image", url: scene(`van${i + 1}-camp`, "camp", v.theme), sort: 2 },
     ]);
     vanRows.push(row);
   }

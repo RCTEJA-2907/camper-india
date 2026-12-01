@@ -25,7 +25,7 @@ export function HostCalendar({ vanId, ranges, today }: { vanId: number; ranges: 
   return (
     <div className="space-y-4">
       <MonthNav month={month} setMonth={setMonth} min={monthStart(today)} />
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-8 md:grid-cols-2">
         {[month, addMonths(month, 1)].map((m) => (
           <MonthCalendar
             key={m}
@@ -46,11 +46,11 @@ export function HostCalendar({ vanId, ranges, today }: { vanId: number; ranges: 
       </div>
       <Legend items={[["free", "Free"], ["booked", "Confirmed booking"], ["requested", "Pending request"], ["blocked", "Blocked by you"]]} />
 
-      <form action={action} className="flex flex-wrap items-end gap-3 rounded-lg bg-stone-50 p-3">
+      <form action={action} className="flex flex-wrap items-center gap-3 rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-200">
         <input type="hidden" name="vanId" value={vanId} />
         <input type="hidden" name="start" value={start} />
         <input type="hidden" name="end" value={last} />
-        <p className="min-w-48 text-sm">
+        <p className="min-w-48 flex-1 text-sm">
           {start ? (
             <>Block <b>{fmtDate(start)}</b>{last !== start && <> to <b>{fmtDate(last)}</b></>}</>
           ) : (
@@ -60,8 +60,8 @@ export function HostCalendar({ vanId, ranges, today }: { vanId: number; ranges: 
         <input name="note" placeholder="Note, e.g. servicing" className="input w-52" />
         <button className="btn" disabled={!start || pending}>Block dates</button>
         {start && <button type="button" className="btn-outline" onClick={() => { setStart(""); setEnd(""); }}>Clear</button>}
-        {state?.error && <p className="w-full text-sm text-red-600">{state.error}</p>}
-        {state?.ok && <p className="w-full text-sm text-green-700">{state.ok}</p>}
+        {state?.error && <p className="w-full text-sm font-medium text-rose-600">{state.error}</p>}
+        {state?.ok && <p className="w-full text-sm font-medium text-forest-700">{state.ok}</p>}
       </form>
     </div>
   );

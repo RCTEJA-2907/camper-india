@@ -2,6 +2,8 @@ import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { Avatar } from "@/app/components/Avatar";
+import { ChevronRight, IndianRupee, MessagesSquare } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -20,26 +22,39 @@ export default async function Inbox() {
     ORDER BY last_at DESC`);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <h1 className="text-2xl font-bold">Messages</h1>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <div>
+        <p className="eyebrow">Inbox</p>
+        <h1 className="mt-1 text-3xl font-extrabold sm:text-4xl">Messages</h1>
+      </div>
       {convos.length === 0 && (
-        <p className="card text-stone-500">
-          No conversations yet. {user.role === "renter" ? "Open a van and tap “Message host”." : "Renters will reach you here."}
-        </p>
+        <div className="card flex flex-col items-center gap-3 py-14 text-center">
+          <MessagesSquare className="h-10 w-10 text-brand-500" />
+          <p className="font-display text-xl font-bold">No conversations yet</p>
+          <p className="text-stone-500">{user.role === "renter" ? "Open a van and tap “Message host”." : "Renters will reach you here."}</p>
+        </div>
       )}
-      <ul className="divide-y divide-stone-200 overflow-hidden rounded-xl border border-stone-200 bg-white">
-        {convos.map((c) => (
-          <li key={c.id}>
-            <Link href={`/messages/${c.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-stone-50">
-              <div className="min-w-0">
-                <p className="font-semibold">{c.other} <span className="font-normal text-stone-400">· {c.title}</span></p>
-                <p className="truncate text-sm text-stone-500">{c.last ?? "No messages yet"}</p>
-              </div>
-              {c.pending > 0 && <span className="shrink-0 rounded-full bg-brand-600 px-2 py-0.5 text-xs text-white">Offer waiting</span>}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {convos.length > 0 && (
+        <ul className="overflow-hidden rounded-3xl bg-white ring-1 ring-stone-900/[0.06]">
+          {convos.map((c) => (
+            <li key={c.id} className="border-b border-stone-100 last:border-0">
+              <Link href={`/messages/${c.id}`} className="flex items-center gap-4 px-5 py-4 transition hover:bg-brand-50/50">
+                <Avatar name={c.other} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-bold">{c.other} <span className="font-normal text-stone-400">· {c.title}</span></p>
+                  <p className="truncate text-sm text-stone-500">{c.last ?? "No messages yet"}</p>
+                </div>
+                {c.pending > 0 && (
+                  <span className="bg-sunset inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+                    <IndianRupee className="h-3 w-3" /> Offer waiting
+                  </span>
+                )}
+                <ChevronRight className="h-5 w-5 shrink-0 text-stone-300" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
