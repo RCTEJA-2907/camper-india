@@ -1,12 +1,12 @@
 "use server";
 
-import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
-import { db, schema, UPLOAD_DIR } from "@/lib/db";
+import { db, schema } from "@/lib/db";
+import { saveBuffer, uploadUrl } from "@/lib/storage";
 import { requireUser } from "@/lib/auth";
 import { refreshCompletion } from "@/lib/community";
 import { youtubeId } from "@/lib/youtube";
@@ -74,8 +74,8 @@ async function saveCover(file: FormDataEntryValue | null): Promise<string | null
   const ext = path.extname(file.name).toLowerCase();
   if (!IMAGE_EXT.has(ext) || file.size > 15 * 1024 * 1024) return null;
   const name = `story-${crypto.randomUUID()}${ext}`;
-  await fs.writeFile(path.join(UPLOAD_DIR, name), Buffer.from(await file.arrayBuffer()));
-  return `/api/uploads/${name}`;
+  await saveBuffer(name, Buffer.from(await file.arrayBuffer()));
+  return uploadUrl(name);
 }
 
 function excerptOf(body: string) {
