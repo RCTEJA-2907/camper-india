@@ -1,8 +1,12 @@
 import Link from "next/link";
-import { CalendarDays, Caravan, MapPin, Mountain, Palmtree, Search, Sun, Tent, Truck, Users, Waves, X } from "lucide-react";
+import { ArrowRight, CalendarDays, Caravan, PenLine, MapPin, Mountain, Palmtree, Search, Sun, Tent, Truck, Users, Waves, X } from "lucide-react";
 import { listVans } from "@/lib/queries";
 import { VAN_TYPES } from "@/lib/facilities";
 import { VanCard } from "./components/VanCard";
+import { CircuitCard } from "./components/CircuitCard";
+import { StoryCard } from "./components/StoryCard";
+import { currentUser } from "@/lib/auth";
+import { listCircuits, listStories } from "@/lib/community";
 import { fmtRange, todayIso } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +32,8 @@ export default async function Browse({ searchParams }: { searchParams: Promise<R
     start: datesValid ? sp.start : undefined,
     end: datesValid ? sp.end : undefined,
   });
+  const user = await currentUser();
+  const [circuits, stories] = await Promise.all([listCircuits(user?.id), listStories({ limit: 3 })]);
   const filtered = !!(sp.city || sp.sleeps || sp.type || sp.start);
   const withParam = (k: string, v: string) => {
     const q = new URLSearchParams(Object.entries(sp).filter(([, x]) => x) as [string, string][]);
@@ -153,6 +159,42 @@ export default async function Browse({ searchParams }: { searchParams: Promise<R
           </div>
         )}
       </section>
+
+      {/* Circuits */}
+      <section className="space-y-5">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="eyebrow">Campervan circuits</p>
+            <h2 className="section-title mt-1">Complete India&apos;s great road trips</h2>
+            <p className="mt-1 max-w-xl text-stone-600">Follow a route past famous places, check in at every stop and earn its badge.</p>
+          </div>
+          <Link href="/circuits" className="inline-flex items-center gap-1 text-sm font-bold text-brand-600 hover:underline">All circuits <ArrowRight className="h-4 w-4" /></Link>
+        </div>
+        <div className="-mx-4 flex snap-x gap-5 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0 [scrollbar-width:none]">
+          {circuits.map((c) => (
+            <div key={c.id} className="w-[290px] shrink-0 snap-start sm:w-[340px]"><CircuitCard c={c} /></div>
+          ))}
+        </div>
+      </section>
+
+      {/* Stories */}
+      {stories.length > 0 && (
+        <section className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="eyebrow">Stories from the road</p>
+              <h2 className="section-title mt-1">Real trips, real vans</h2>
+            </div>
+            <div className="flex items-center gap-4">
+              <Link href={user ? "/stories/new" : "/login"} className="btn-outline"><PenLine className="h-4 w-4" /> Share your trip</Link>
+              <Link href="/stories" className="inline-flex items-center gap-1 text-sm font-bold text-brand-600 hover:underline">All stories <ArrowRight className="h-4 w-4" /></Link>
+            </div>
+          </div>
+          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+            {stories.map((s) => <StoryCard key={s.id} s={s} />)}
+          </div>
+        </section>
+      )}
 
       {/* Host CTA */}
       <section className="bg-sunset relative overflow-hidden rounded-3xl px-6 py-10 text-white sm:px-12 sm:py-14">
