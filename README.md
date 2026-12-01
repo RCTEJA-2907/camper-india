@@ -107,6 +107,26 @@ into a section on `/host/vans/:id/photos` (linked from the dashboard and the van
   confirmed bookings even if two accepts race.
 - Reviews open once a trip is completed.
 
+## Community: circuits and stories
+
+- **Campervan circuits** (`/circuits`): curated road trips made of famous places. Five are seeded: Spiti Valley
+  Loop, Konkan Coast Road, Rajasthan Heritage Trail, Kerala Backwaters & Hills, and Northeast Hills (Meghalaya
+  to Tawang). Each has stops with tips and where to park overnight, road tips, a route map drawn from the stops'
+  coordinates, an "Open route in Google Maps" link, and the vans listed nearest its start (with a date check).
+- **Following and badges**: anyone signed in can follow a circuit and tap "I've been here" at each stop.
+  Check-ins belong to the *place*, so a place on two circuits counts for both. Finishing every stop earns the
+  circuit's badge; there are also general badges (first stop, storyteller, road filmmaker, 10 places, 5 states,
+  3 circuits). Badges are computed from activity (`lib/badges.ts`), never stored. Profiles at `/travellers/:id`.
+- **Stories** (`/stories`): trip write-ups with a cover photo, featured YouTube videos, and an optional circuit
+  and van. The body is plain text: blank lines split paragraphs, `## ` starts a heading, and a YouTube link alone
+  on a line becomes an embedded video. Only the 11-character video id is stored, and embeds use
+  youtube-nocookie.com. Readers can "cheer" a story. Stories show up on their circuit, on the van's page, and on
+  the home page; completed bookings prompt the renter to write one.
+- **Places are the building block**: `places` holds every point on the map (kind = pass, lake, fort, beach…).
+  Campsites, fuel stops and van-friendly parking can be added later as new kinds of place without changing circuits.
+- Distances to vans are as the crow flies, from a small city table in `lib/places.ts`. Add a city there when a
+  host lists a van somewhere new.
+
 ## Where things live
 
 | Path | What |
@@ -122,6 +142,8 @@ into a section on `/host/vans/:id/photos` (linked from the dashboard and the van
 | `app/host/bookings`, `app/bookings/[id]`, `app/trips` | Booking management for hosts and renters |
 | `app/host/vans/new/VanForm.tsx` | Host listing form with the AI builder, review marks and "Suggest a price" |
 | `app/vans/[id]` | Van page with gallery, specs, facilities, reviews and booking widget |
+| `lib/community.ts`, `app/community-actions.ts` | Circuits, check-ins, badges, stories: queries and writes |
+| `scripts/circuits-data.ts`, `scripts/stories-data.ts` | Seeded circuits, places and sample stories |
 | `app/messages` | Inbox and chat with price offers (accepted offer is used when the renter books) |
 
 Uploads are stored in `data/uploads` and served by `app/api/uploads/[name]`.

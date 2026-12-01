@@ -158,3 +158,95 @@ export const messages = pgTable("messages", {
   offerStatus: offerStatusEnum("offer_status"),
   createdAt: createdAt(),
 }, (t) => [index("messages_conversation_idx").on(t.conversationId)]);
+
+// ---------- community: campervan circuits and travel stories ----------
+
+export const difficultyEnum = pgEnum("circuit_difficulty", ["easy", "moderate", "challenging"]);
+
+// A curated road-trip route across India, made of famous stops. Travellers follow it and check off stops.
+export const circuits = pgTable("circuits", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  title: text("title").notNull(),
+  tagline: text("tagline").notNull().default(""),
+  description: text("description").notNull().default(""),
+  region: text("region").notNull(), // "Himalaya", "West coast"...
+  states: text("states").array().notNull().default(sql`'{}'::text[]`),
+  startCity: text("start_city").notNull(), // must exist in lib/places.ts so we can find vans nearby
+  endCity: text("end_city").notNull(),
+  days: integer("days").notNull(),
+  distanceKm: integer("distance_km").notNull(),
+  bestSeason: text("best_season").notNull().default(""),
+  difficulty: difficultyEnum("difficulty").notNull().default("moderate"),
+  coverUrl: text("cover_url"),
+  tone: text("tone").notNull().default("from-orange-500 to-rose-500"), // Tailwind gradient for cards
+  badgeName: text("badge_name").notNull(), // earned on completing every stop
+  tips: text("tips").array().notNull().default(sql`'{}'::text[]`),
+  createdAt: createdAt(),
+});
+
+// A point on the map travellers go to: a pass, a lake, a fort, a beach town. Circuits are built from
+// places, and later campsites, fuel stops and van-friendly parking can be added as more kinds of place.
+export const places = pgTable("places", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  state: text("state").notNull().default(""),
+  kind: text("kind").notNull().default("town"), // keys from lib/place-kinds.ts
+  blurb: text("blurb").notNull().default(""),
+  campTip: text("camp_tip").notNull().default(""), // where to park the van overnight
+  lat: real("lat").notNull(),
+  lng: real("lng").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("places_kind_idx").on(t.kind)]);
+
+export const circuitStops = pgTable("circuit_stops", {
+  id: serial("id").primaryKey(),
+  circuitId: integer("circuit_id").notNull().references(() => circuits.id, { onDelete: "cascade" }),
+  placeId: integer("place_id").notNull().references(() => places.id),
+  sort: integer("sort").notNull(),
+  note: text("note").notNull().default(""), // what to do here on this circuit
+}, (t) => [index("circuit_stops_circuit_idx").on(t.circuitId, t.sort), unique("circuit_stops_place_uq").on(t.circuitId, t.placeId)]);
+
+// A traveller following a circuit. completed_at is set once every stop is checked off.
+export const circuitFollows = pgTable("circuit_follows", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  circuitId: integer("circuit_id").notNull().references(() => circuits.id, { onDelete: "cascade" }),
+  startedAt: timestamp("started_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true, mode: "string" }),
+}, (t) => [unique("circuit_follows_uq").on(t.userId, t.circuitId)]);
+
+// "I've been here." Check-ins are per place, so a place shared by two circuits counts for both.
+export const placeCheckins = pgTable("place_checkins", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  placeId: integer("place_id").notNull().references(() => places.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+}, (t) => [unique("place_checkins_uq").on(t.userId, t.placeId)]);
+
+// A traveller's trip write-up. Body is plain text: blank lines split paragraphs, "## " starts a
+// heading, and a line that is only a YouTube link becomes an embedded video.
+export const stories = pgTable("stories", {
+  id: serial("id").primaryKey(),
+  authorId: integer("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  excerpt: text("excerpt").notNull().default(""),
+  body: text("body").notNull().default(""),
+  coverUrl: text("cover_url"),
+  videoIds: text("video_ids").array().notNull().default(sql`'{}'::text[]`), // YouTube ids, featured at the top
+  circuitId: integer("circuit_id").references(() => circuits.id, { onDelete: "set null" }),
+  vanId: integer("van_id").references(() => vans.id, { onDelete: "set null" }),
+  tripDays: integer("trip_days"),
+  tripMonth: text("trip_month"), // "2026-10"
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+}, (t) => [index("stories_circuit_idx").on(t.circuitId), index("stories_van_idx").on(t.vanId), index("stories_author_idx").on(t.authorId)]);
+
+// "Cheers" on a story: one per reader.
+export const storyCheers = pgTable("story_cheers", {
+  id: serial("id").primaryKey(),
+  storyId: integer("story_id").notNull().references(() => stories.id, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+}, (t) => [unique("story_cheers_uq").on(t.storyId, t.userId)]);

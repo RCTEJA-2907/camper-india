@@ -12,9 +12,13 @@ import { Stars } from "@/app/components/Stars";
 import { startConversation } from "@/app/actions";
 import { BookingWidget } from "./BookingWidget";
 import { SectionGallery } from "./SectionGallery";
+import { StoryCard } from "@/app/components/StoryCard";
+import { listCircuits, listStories } from "@/lib/community";
+import { cityCoords, haversineKm } from "@/lib/places";
+import Link from "next/link";
 import { Avatar } from "@/app/components/Avatar";
 import { FacilityIcon } from "@/app/components/FacilityIcon";
-import { BedDouble, CalendarDays, Images, Cog, Fuel, Gauge, IndianRupee, MapPin, MessageCircle, ShieldCheck, Sparkles, Star } from "lucide-react";
+import { BedDouble, CalendarDays, Route, Images, Cog, Fuel, Gauge, IndianRupee, MapPin, MessageCircle, ShieldCheck, Sparkles, Star } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +39,14 @@ export default async function VanPage({
   const today = todayIso();
   const ranges = (await calendarFor(van.id, today, addMonths(today, 13))).filter((r) => r.kind !== "requested");
   const [hero, ...rest] = media;
+  const vanAt = cityCoords(van.city);
+  const [vanStories, allCircuits] = await Promise.all([listStories({ vanId: van.id, limit: 3 }), listCircuits()]);
+  const circuitsNear = vanAt
+    ? allCircuits
+        .map((c) => ({ c, km: cityCoords(c.startCity) ? haversineKm(vanAt, cityCoords(c.startCity)!) : Infinity }))
+        .filter((x) => x.km <= 450)
+        .sort((a, b) => a.km - b.km)
+    : [];
 
   const reviewable = isRenter
     ? await db
@@ -234,6 +246,31 @@ export default async function VanPage({
               </ul>
             )}
           </section>
+
+          {circuitsNear.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="section-title">Circuits you can drive from here</h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {circuitsNear.map(({ c, km }) => (
+                  <Link key={c.id} href={`/circuits/${c.slug}`} className={`group relative flex min-h-28 items-end overflow-hidden rounded-2xl bg-gradient-to-br p-4 text-white ${c.tone}`}>
+                    {c.coverUrl && <img src={c.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />}
+                    <span className="absolute inset-0 bg-gradient-to-t from-black/75 to-black/10" />
+                    <span className="relative">
+                      <span className="flex items-center gap-1.5 font-bold"><Route className="h-4 w-4" />{c.title}</span>
+                      <span className="text-xs text-white/80">{c.days} days · {c.stopCount} stops · starts {km < 15 ? "right here" : `${km} km away in ${c.startCity}`}</span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {vanStories.length > 0 && (
+            <section className="space-y-4">
+              <h2 className="section-title">Stories from trips in this van</h2>
+              <div className="grid gap-6 sm:grid-cols-2">{vanStories.map((s) => <StoryCard key={s.id} s={s} />)}</div>
+            </section>
+          )}
         </div>
 
         <aside className="lg:sticky lg:top-24 lg:self-start">

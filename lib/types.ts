@@ -21,3 +21,6 @@ export interface CalendarRange {
   bookingId?: number;
   blockId?: number;
 }
+export type Circuit = typeof s.circuits.$inferSelect;
+export type Place = typeof s.places.$inferSelect;
+export type Story = typeof s.stories.$inferSelect;

@@ -9,7 +9,7 @@ import { estimateTrip, inr } from "@/lib/pricing";
 import { StatusBadge } from "@/app/components/StatusBadge";
 import { openBookingChat } from "@/app/actions";
 import { BookingActions } from "./BookingActions";
-import { ArrowLeft, CalendarArrowDown, CalendarArrowUp, MapPin, MessageCircle, PartyPopper, Receipt, Sun, Users } from "lucide-react";
+import { ArrowLeft, CalendarArrowDown, CalendarArrowUp, MapPin, MessageCircle, PartyPopper, PenLine, Receipt, Sun, Users } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -101,6 +101,16 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
           </section>
 
           <BookingActions bookingId={b.id} actions={actions} isHost={isHost} rates={b} days={days} estKm={b.estKm} />
+
+          {b.status === "completed" && b.renterId === user.id && (
+            <Link href={`/stories/new?van=${van.id}`} className="bg-night flex items-center justify-between gap-4 rounded-2xl p-5 text-white transition hover:brightness-110">
+              <span>
+                <span className="block font-bold">Write about this trip</span>
+                <span className="block text-sm text-white/70">Share your route, tips and videos to inspire the next traveller.</span>
+              </span>
+              <PenLine className="h-6 w-6 shrink-0 text-brand-300" />
+            </Link>
+          )}
 
           <section className="card">
             <h2 className="section-title mb-5">Trip timeline</h2>

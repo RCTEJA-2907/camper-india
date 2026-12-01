@@ -41,6 +41,12 @@ export const THEMES: Record<string, Theme> = {
     layers: ["#0e7490", "#0891b2", "#fde68a"], ground: "#fcd34d",
     body: "#fde047", accent: "#0e7490", blanket: "#06b6d4",
   },
+  northeast: {
+    land: "mountains", style: "van",
+    sky: ["#94a3b8", "#cbd5e1", "#e2e8f0"], sun: "#f8fafc",
+    layers: ["#4ade80", "#16a34a", "#14532d"], ground: "#166534",
+    body: "#fef3c7", accent: "#b91c1c", blanket: "#ca8a04",
+  },
   ladakh: {
     land: "highdesert", style: "4x4",
     sky: ["#1d4ed8", "#60a5fa", "#dbeafe"], sun: "#ffffff",
