@@ -3,7 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { UPLOAD_DIR } from "@/lib/db";
+import { UPLOAD_DIR, publishLocal, uploadUrl } from "@/lib/storage";
 import { currentUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -40,5 +40,11 @@ export async function POST(req: Request) {
     fs.rmSync(dest, { force: true });
     return Response.json({ error: bytes > MAX_BYTES ? "Videos up to 500 MB, please" : "Upload failed" }, { status: 400 });
   }
-  return Response.json({ name, url: `/api/uploads/${name}` });
+  try {
+    await publishLocal(name); // to the bucket in production; the local copy stays for the analysis
+  } catch (e) {
+    console.error("upload to storage failed", e);
+    return Response.json({ error: "Couldn't store the video. Try again." }, { status: 502 });
+  }
+  return Response.json({ name, url: uploadUrl(name) });
 }

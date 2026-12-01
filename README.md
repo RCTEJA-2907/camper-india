@@ -27,6 +27,10 @@ always a trip on the road, upcoming trips, pending requests (two of them overlap
 Database scripts: `npm run db:generate` (new migration after editing `lib/db/schema.ts`), `npm run db:migrate`,
 `npm run db:studio` (browse the data), `npm run seed` (reset demo data).
 
+## Deploy
+
+Docker image on Railway, Postgres on Neon, uploads on Cloudflare R2. Step by step: [DEPLOY.md](DEPLOY.md). Health check: `/api/health`.
+
 ## Stack
 
 Next.js 15 (App Router, server actions) · TypeScript · Tailwind CSS 4 · PostgreSQL with Drizzle ORM.
@@ -128,6 +132,7 @@ into a section on `/host/vans/:id/photos` (linked from the dashboard and the van
 | Path | What |
 | --- | --- |
 | `lib/db/schema.ts`, `drizzle/` | Postgres tables and migrations |
+| `lib/storage.ts` | Upload storage: local folder in dev, S3 / R2 bucket in production |
 | `lib/availability.ts` | Calendar data and "can these dates be booked?" checks |
 | `lib/bookings.ts` | Booking lifecycle rules: who can accept / decline / cancel / complete / review, and when |
 | `lib/pricing.ts` | Suggested pricing rules and the trip estimate (base/day + km/day allowance + extra km) |

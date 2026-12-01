@@ -1,6 +1,6 @@
-import type { NextConfig } from "next";
-
-const nextConfig: NextConfig = {
+// Plain JS (not .ts) so the production image can start without TypeScript installed.
+/** @type {import("next").NextConfig} */
+const nextConfig = {
   // ffmpeg-static resolves its binary relative to its own folder, so keep it out of the bundle.
   serverExternalPackages: ["ffmpeg-static"],
   experimental: {

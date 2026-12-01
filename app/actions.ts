@@ -1,13 +1,12 @@
 "use server";
 
-import fs from "node:fs/promises";
-import { existsSync } from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
-import { db, schema, UPLOAD_DIR, type Tx } from "@/lib/db";
+import { db, schema, type Tx } from "@/lib/db";
+import { exists as storageExists, saveBuffer, uploadUrl } from "@/lib/storage";
 import { clearSession, requireUser, setSession } from "@/lib/auth";
 import { authConfig } from "@/lib/auth/config";
 import { FACILITY_BY_KEY } from "@/lib/facilities";
@@ -56,8 +55,8 @@ async function saveUpload(file: File): Promise<{ kind: "image" | "video"; url: s
   const kind = IMAGE_EXT.has(ext) ? "image" : VIDEO_EXT.has(ext) ? "video" : null;
   if (!kind) return null;
   const name = crypto.randomUUID() + ext;
-  await fs.writeFile(path.join(UPLOAD_DIR, name), Buffer.from(await file.arrayBuffer()));
-  return { kind, url: `/api/uploads/${name}` };
+  await saveBuffer(name, Buffer.from(await file.arrayBuffer()));
+  return { kind, url: uploadUrl(name) };
 }
 
 export async function createVan(fd: FormData) {
@@ -106,11 +105,11 @@ export async function createVan(fd: FormData) {
     let p: { name?: unknown; section?: unknown; caption?: unknown };
     try { p = JSON.parse(raw); } catch { continue; }
     const name = String(p.name ?? "");
-    if (!/^frame-[\w-]+\.jpg$/.test(name) || !existsSync(path.join(UPLOAD_DIR, name))) continue;
-    files.push({ kind: "image", url: `/api/uploads/${name}`, section: isSection(p.section) ? p.section : null, caption: String(p.caption ?? "").trim().slice(0, 80) });
+    if (!/^frame-[\w-]+\.jpg$/.test(name) || !(await storageExists(name))) continue;
+    files.push({ kind: "image", url: uploadUrl(name), section: isSection(p.section) ? p.section : null, caption: String(p.caption ?? "").trim().slice(0, 80) });
   }
   const tour = str(fd, "ai_video");
-  if (/^tour-[\w-]+\.(mp4|mov|m4v|webm)$/i.test(tour) && existsSync(path.join(UPLOAD_DIR, tour))) files.push({ kind: "video", url: `/api/uploads/${tour}`, section: null, caption: "Video tour" });
+  if (/^tour-[\w-]+\.(mp4|mov|m4v|webm)$/i.test(tour) && (await storageExists(tour))) files.push({ kind: "video", url: uploadUrl(tour), section: null, caption: "Video tour" });
 
   const media: (typeof vanMedia.$inferInsert)[] = [...files.filter((m) => m.kind === "image"), ...files.filter((m) => m.kind === "video")]
     .map((m, i) => ({ vanId: van.id, kind: m.kind, url: m.url, sort: i, section: m.section ?? null, caption: m.caption ?? "" }));
