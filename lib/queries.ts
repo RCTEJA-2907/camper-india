@@ -22,20 +22,22 @@ export async function listVans(f: VanFilters = {}): Promise<VanCard[]> {
   if (f.city) where.push(sql`(${vans.city} ILIKE ${"%" + f.city + "%"} OR ${vans.state} ILIKE ${"%" + f.city + "%"})`);
   if (f.sleeps) where.push(sql`${vans.sleeps} >= ${f.sleeps}`);
   if (f.type) where.push(sql`${vans.type} = ${f.type}`);
+  // Qualified on purpose: with no join, Drizzle prints a bare "id", which the subqueries below would read as their own id.
+  const vanId = sql.raw(`"vans"."id"`);
   if (f.hostId) where.push(eq(vans.hostId, f.hostId));
   if (f.start && f.end && f.end > f.start) {
-    where.push(sql`NOT EXISTS (SELECT 1 FROM bookings b WHERE b.van_id = ${vans.id}
+    where.push(sql`NOT EXISTS (SELECT 1 FROM bookings b WHERE b.van_id = ${vanId}
       AND b.status IN ('accepted','completed') AND b.start_date < ${f.end} AND b.end_date > ${f.start})`);
-    where.push(sql`NOT EXISTS (SELECT 1 FROM van_blocks k WHERE k.van_id = ${vans.id}
+    where.push(sql`NOT EXISTS (SELECT 1 FROM van_blocks k WHERE k.van_id = ${vanId}
       AND k.start_date < ${f.end} AND k.end_date > ${f.start})`);
     where.push(sql`${vans.minDays} <= (${f.end}::date - ${f.start}::date)`);
   }
   const rows = await db
     .select({
       van: vans,
-      cover: sql<string | null>`(SELECT url FROM van_media m WHERE m.van_id = ${vans.id} AND m.kind = 'image' ORDER BY sort LIMIT 1)`,
-      rating: sql<string | null>`(SELECT AVG(rating) FROM reviews r WHERE r.van_id = ${vans.id})`,
-      reviewCount: sql<number>`(SELECT COUNT(*)::int FROM reviews r WHERE r.van_id = ${vans.id})`,
+      cover: sql<string | null>`(SELECT url FROM van_media m WHERE m.van_id = ${vanId} AND m.kind = 'image' ORDER BY sort LIMIT 1)`,
+      rating: sql<string | null>`(SELECT AVG(rating) FROM reviews r WHERE r.van_id = ${vanId})`,
+      reviewCount: sql<number>`(SELECT COUNT(*)::int FROM reviews r WHERE r.van_id = ${vanId})`,
     })
     .from(vans)
     .where(where.length ? and(...where) : undefined)
