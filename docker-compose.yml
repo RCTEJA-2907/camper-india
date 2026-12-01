@@ -1,0 +1,13 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: camper
+      POSTGRES_PASSWORD: camper
+      POSTGRES_DB: camper
+    ports:
+      - "5432:5432"
+    volumes:
+      - camper-pg:/var/lib/postgresql/data
+volumes:
+  camper-pg:

@@ -1,61 +1,104 @@
 import "server-only";
-import { all, get } from "./db";
-import type { Media, Van } from "./types";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { db, schema } from "./db";
+import type { Van } from "./types";
 
-export type VanCard = Van & { cover: string | null; rating: number | null; review_count: number };
+const { vans, vanMedia, reviews, users, messages, conversations } = schema;
+
+export type VanCard = Van & { cover: string | null; rating: number | null; reviewCount: number };
 
 export interface VanFilters {
   city?: string;
   sleeps?: number;
   type?: string;
-  maxPrice?: number;
   hostId?: number;
+  /** Only vans free for the whole [start, end) range. */
+  start?: string;
+  end?: string;
 }
 
-export function listVans(f: VanFilters = {}): VanCard[] {
-  const where: string[] = [];
-  const params: (string | number)[] = [];
-  if (f.city) { where.push("(v.city LIKE ? OR v.state LIKE ?)"); params.push(`%${f.city}%`, `%${f.city}%`); }
-  if (f.sleeps) { where.push("v.sleeps >= ?"); params.push(f.sleeps); }
-  if (f.type) { where.push("v.type = ?"); params.push(f.type); }
-  if (f.maxPrice) { where.push("v.price_per_day <= ?"); params.push(f.maxPrice); }
-  if (f.hostId) { where.push("v.host_id = ?"); params.push(f.hostId); }
-  return all<VanCard>(
-    `SELECT v.*,
-       (SELECT url FROM van_media m WHERE m.van_id = v.id AND m.kind = 'image' ORDER BY sort LIMIT 1) AS cover,
-       (SELECT AVG(rating) FROM reviews r WHERE r.van_id = v.id) AS rating,
-       (SELECT COUNT(*) FROM reviews r WHERE r.van_id = v.id) AS review_count
-     FROM vans v ${where.length ? "WHERE " + where.join(" AND ") : ""}
-     ORDER BY v.created_at DESC, v.id DESC`,
-    ...params,
-  );
+export async function listVans(f: VanFilters = {}): Promise<VanCard[]> {
+  const where = [];
+  if (f.city) where.push(sql`(${vans.city} ILIKE ${"%" + f.city + "%"} OR ${vans.state} ILIKE ${"%" + f.city + "%"})`);
+  if (f.sleeps) where.push(sql`${vans.sleeps} >= ${f.sleeps}`);
+  if (f.type) where.push(sql`${vans.type} = ${f.type}`);
+  if (f.hostId) where.push(eq(vans.hostId, f.hostId));
+  if (f.start && f.end && f.end > f.start) {
+    where.push(sql`NOT EXISTS (SELECT 1 FROM bookings b WHERE b.van_id = ${vans.id}
+      AND b.status IN ('accepted','completed') AND b.start_date < ${f.end} AND b.end_date > ${f.start})`);
+    where.push(sql`NOT EXISTS (SELECT 1 FROM van_blocks k WHERE k.van_id = ${vans.id}
+      AND k.start_date < ${f.end} AND k.end_date > ${f.start})`);
+    where.push(sql`${vans.minDays} <= (${f.end}::date - ${f.start}::date)`);
+  }
+  const rows = await db
+    .select({
+      van: vans,
+      cover: sql<string | null>`(SELECT url FROM van_media m WHERE m.van_id = ${vans.id} AND m.kind = 'image' ORDER BY sort LIMIT 1)`,
+      rating: sql<string | null>`(SELECT AVG(rating) FROM reviews r WHERE r.van_id = ${vans.id})`,
+      reviewCount: sql<number>`(SELECT COUNT(*)::int FROM reviews r WHERE r.van_id = ${vans.id})`,
+    })
+    .from(vans)
+    .where(where.length ? and(...where) : undefined)
+    .orderBy(desc(vans.createdAt), desc(vans.id));
+  return rows.map((r) => ({ ...r.van, cover: r.cover, rating: r.rating ? Number(r.rating) : null, reviewCount: r.reviewCount }));
 }
 
-export function getVan(id: number) {
-  const van = get<Van & { host_name: string; host_city: string | null; host_since: string }>(
-    `SELECT v.*, u.name AS host_name, u.city AS host_city, u.created_at AS host_since
-     FROM vans v JOIN users u ON u.id = v.host_id WHERE v.id = ?`,
-    id,
-  );
-  if (!van) return null;
-  const media = all<Media>("SELECT * FROM van_media WHERE van_id = ? ORDER BY sort", id);
-  const reviews = all<{ id: number; rating: number; comment: string; created_at: string; name: string }>(
-    `SELECT r.id, r.rating, r.comment, r.created_at, u.name FROM reviews r JOIN users u ON u.id = r.user_id
-     WHERE r.van_id = ? ORDER BY r.id DESC`,
-    id,
-  );
-  const rating = reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : null;
-  return { van, media, reviews, rating };
+export async function getVan(id: number) {
+  const [row] = await db
+    .select({ van: vans, hostName: users.name, hostCity: users.city })
+    .from(vans)
+    .innerJoin(users, eq(users.id, vans.hostId))
+    .where(eq(vans.id, id));
+  if (!row) return null;
+  const [media, revs] = await Promise.all([
+    db.select().from(vanMedia).where(eq(vanMedia.vanId, id)).orderBy(asc(vanMedia.sort)),
+    db
+      .select({ id: reviews.id, rating: reviews.rating, comment: reviews.comment, createdAt: reviews.createdAt, name: users.name })
+      .from(reviews)
+      .innerJoin(users, eq(users.id, reviews.userId))
+      .where(eq(reviews.vanId, id))
+      .orderBy(desc(reviews.id)),
+  ]);
+  const rating = revs.length ? revs.reduce((s, r) => s + r.rating, 0) / revs.length : null;
+  return { van: row.van, hostName: row.hostName, media, reviews: revs, rating };
 }
 
-/** Price per day for this renter: an offer the host accepted in chat beats the listed price. */
-export function agreedPrice(van: Van, renterId: number): number {
-  const offer = get<{ offer_price_per_day: number }>(
-    `SELECT m.offer_price_per_day FROM messages m JOIN conversations c ON c.id = m.conversation_id
-     WHERE c.van_id = ? AND c.renter_id = ? AND m.offer_status = 'accepted'
-     ORDER BY m.id DESC LIMIT 1`,
-    van.id,
-    renterId,
-  );
-  return offer?.offer_price_per_day ?? van.price_per_day;
+/** Price per day for this renter: an offer accepted in chat beats the listed price. */
+export async function agreedPrice(van: Pick<Van, "id" | "pricePerDay">, renterId: number): Promise<number> {
+  const [offer] = await db
+    .select({ price: messages.offerPricePerDay })
+    .from(messages)
+    .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+    .where(and(eq(conversations.vanId, van.id), eq(conversations.renterId, renterId), eq(messages.offerStatus, "accepted")))
+    .orderBy(desc(messages.id))
+    .limit(1);
+  return offer?.price ?? van.pricePerDay;
+}
+
+export type BookingRow = Awaited<ReturnType<typeof listBookings>>[number];
+
+/** Bookings for a renter (renterId) or for all of a host's vans (hostId). */
+export async function listBookings(by: { renterId?: number; hostId?: number; vanId?: number }) {
+  const { bookings } = schema;
+  const renter = sql<string>`(SELECT name FROM users u WHERE u.id = ${bookings.renterId})`;
+  const where = [];
+  if (by.renterId) where.push(eq(bookings.renterId, by.renterId));
+  if (by.hostId) where.push(eq(vans.hostId, by.hostId));
+  if (by.vanId) where.push(eq(bookings.vanId, by.vanId));
+  return db
+    .select({
+      booking: bookings,
+      vanTitle: vans.title,
+      vanCity: vans.city,
+      hostId: vans.hostId,
+      hostName: users.name,
+      renterName: renter,
+      cover: sql<string | null>`(SELECT url FROM van_media m WHERE m.van_id = ${vans.id} AND m.kind = 'image' ORDER BY sort LIMIT 1)`,
+      reviewed: sql<boolean>`EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = ${bookings.id})`,
+    })
+    .from(bookings)
+    .innerJoin(vans, eq(vans.id, bookings.vanId))
+    .innerJoin(users, eq(users.id, vans.hostId))
+    .where(and(...where))
+    .orderBy(asc(bookings.startDate));
 }

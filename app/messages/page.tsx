@@ -1,23 +1,23 @@
 import Link from "next/link";
+import { sql } from "drizzle-orm";
 import { requireUser } from "@/lib/auth";
-import { all } from "@/lib/db";
+import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 export default async function Inbox() {
   const user = await requireUser();
-  const convos = all<{ id: number; title: string; other: string; last: string | null; last_at: string | null; pending: number }>(
-    `SELECT c.id, v.title,
-       CASE WHEN c.renter_id = ? THEN h.name ELSE r.name END AS other,
-       (SELECT COALESCE(NULLIF(body, ''), 'Offer: ₹' || offer_price_per_day || '/day') FROM messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS last,
-       (SELECT created_at FROM messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS last_at,
-       (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id AND m.offer_status = 'pending' AND m.sender_id != ?) AS pending
-     FROM conversations c JOIN vans v ON v.id = c.van_id
-     JOIN users h ON h.id = c.host_id JOIN users r ON r.id = c.renter_id
-     WHERE c.renter_id = ? OR c.host_id = ?
-     ORDER BY COALESCE(last_at, c.created_at) DESC`,
-    user.id, user.id, user.id, user.id,
-  );
+  const { rows: convos } = await db.execute<{ id: number; title: string; other: string; last: string | null; pending: number }>(sql`
+    SELECT c.id, v.title,
+      CASE WHEN c.renter_id = ${user.id} THEN h.name ELSE r.name END AS other,
+      (SELECT COALESCE(NULLIF(body, ''), 'Offer: ₹' || offer_price_per_day || '/day') FROM messages m
+        WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS last,
+      (SELECT COUNT(*)::int FROM messages m WHERE m.conversation_id = c.id AND m.offer_status = 'pending' AND m.sender_id <> ${user.id}) AS pending,
+      COALESCE((SELECT MAX(created_at) FROM messages m WHERE m.conversation_id = c.id), c.created_at) AS last_at
+    FROM conversations c JOIN vans v ON v.id = c.van_id
+    JOIN users h ON h.id = c.host_id JOIN users r ON r.id = c.renter_id
+    WHERE c.renter_id = ${user.id} OR c.host_id = ${user.id}
+    ORDER BY last_at DESC`);
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">

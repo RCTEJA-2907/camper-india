@@ -45,12 +45,3 @@ export const VAN_TYPES = [
   { key: "caravan", label: "Caravan (towable)" },
   { key: "4x4", label: "4x4 camper" },
 ] as const;
-
-export function parseFacilities(json: string | null | undefined): string[] {
-  try {
-    const v = JSON.parse(json ?? "[]");
-    return Array.isArray(v) ? v.filter((k) => typeof k === "string") : [];
-  } catch {
-    return [];
-  }
-}

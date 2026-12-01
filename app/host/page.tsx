@@ -1,70 +1,51 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { all } from "@/lib/db";
-import { listVans } from "@/lib/queries";
+import { listBookings, listVans } from "@/lib/queries";
+import { bookingTab } from "@/lib/bookings";
+import { todayIso } from "@/lib/dates";
 import { inr } from "@/lib/pricing";
-import type { Booking } from "@/lib/types";
-import { StatusBadge } from "../components/StatusBadge";
-import { VanCard } from "../components/VanCard";
-import { setBookingStatus } from "../actions";
+import { BookingList } from "../components/BookingList";
+import { Stars } from "../components/Stars";
 
 export const dynamic = "force-dynamic";
 
 export default async function HostDashboard() {
   const host = await requireUser("host");
-  const vans = listVans({ hostId: host.id });
-  const bookings = all<Booking & { title: string; renter_name: string }>(
-    `SELECT b.*, v.title, u.name AS renter_name FROM bookings b
-     JOIN vans v ON v.id = b.van_id JOIN users u ON u.id = b.renter_id
-     WHERE v.host_id = ? ORDER BY (b.status = 'requested') DESC, b.start_date`,
-    host.id,
-  );
-  const earnings = bookings.filter((b) => b.status === "accepted").reduce((s, b) => s + b.quoted_total, 0);
-  const pending = bookings.filter((b) => b.status === "requested").length;
+  const today = todayIso();
+  const [vans, rows] = await Promise.all([listVans({ hostId: host.id }), listBookings({ hostId: host.id })]);
+  const requests = rows.filter((r) => bookingTab(r.booking, today) === "requests");
+  const coming = rows.filter((r) => ["upcoming", "ongoing"].includes(bookingTab(r.booking, today)));
+  const earned = rows.filter((r) => r.booking.status === "completed").reduce((s, r) => s + (r.booking.finalTotal ?? 0), 0);
+  const confirmed = coming.reduce((s, r) => s + r.booking.quotedTotal, 0);
 
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Namaste, {host.name.split(" ")[0]}</h1>
-        <Link href="/host/vans/new" className="btn">+ List a van</Link>
+        <div className="flex gap-2">
+          <Link href="/host/bookings" className="btn-outline">All bookings</Link>
+          <Link href="/host/vans/new" className="btn">+ List a van</Link>
+        </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Vans listed" value={String(vans.length)} />
-        <Stat label="Requests waiting" value={String(pending)} />
-        <Stat label="Confirmed bookings value" value={inr(earnings)} />
+      <div className="grid gap-4 sm:grid-cols-4">
+        <Stat label="Requests waiting" value={String(requests.length)} />
+        <Stat label="Upcoming & on the road" value={String(coming.length)} />
+        <Stat label="Confirmed, not yet paid out" value={inr(confirmed)} />
+        <Stat label="Earned from completed trips" value={inr(earned)} />
       </div>
 
       <section>
-        <h2 className="mb-3 text-lg font-bold">Booking requests</h2>
-        {bookings.length === 0 ? (
-          <p className="card text-stone-500">No requests yet.</p>
-        ) : (
-          <ul className="space-y-3">
-            {bookings.map((b) => (
-              <li key={b.id} className="card flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="font-semibold">{b.renter_name} · {b.title}</p>
-                  <p className="text-sm text-stone-500">
-                    {b.start_date} → {b.end_date} · {b.guests} guests · ~{b.est_km} km · {inr(b.price_per_day)}/day ·
-                    est. <b>{inr(b.quoted_total)}</b>
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <StatusBadge status={b.status} />
-                  {b.status === "requested" &&
-                    (["accepted", "declined"] as const).map((s) => (
-                      <form key={s} action={setBookingStatus}>
-                        <input type="hidden" name="bookingId" value={b.id} />
-                        <input type="hidden" name="status" value={s} />
-                        <button className={s === "accepted" ? "btn" : "btn-outline"}>{s === "accepted" ? "Accept" : "Decline"}</button>
-                      </form>
-                    ))}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        <h2 className="mb-3 text-lg font-bold">Needs your reply</h2>
+        <BookingList rows={requests} viewer="host" empty="No requests waiting." />
+      </section>
+
+      <section>
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 className="text-lg font-bold">Coming up</h2>
+          <Link href="/host/bookings?tab=upcoming" className="text-sm text-brand-600">See all</Link>
+        </div>
+        <BookingList rows={coming.slice(0, 5)} viewer="host" empty="No confirmed trips coming up." />
       </section>
 
       <section>
@@ -72,7 +53,20 @@ export default async function HostDashboard() {
         {vans.length === 0 ? (
           <p className="card text-stone-500">You haven&apos;t listed a van yet.</p>
         ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{vans.map((v) => <VanCard key={v.id} van={v} />)}</div>
+          <ul className="grid gap-4 sm:grid-cols-2">
+            {vans.map((v) => (
+              <li key={v.id} className="card flex gap-4 p-3">
+                <div className="h-20 w-28 shrink-0 overflow-hidden rounded-lg bg-stone-200">
+                  {v.cover && <img src={v.cover} alt="" className="h-full w-full object-cover" />}
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <Link href={`/vans/${v.id}`} className="block truncate font-semibold hover:text-brand-600">{v.title}</Link>
+                  <p className="text-sm text-stone-500">{inr(v.pricePerDay)}/day · <Stars rating={v.rating} count={v.reviewCount} /></p>
+                  <Link href={`/host/vans/${v.id}/calendar`} className="inline-block text-sm font-semibold text-brand-600">📅 Calendar & availability</Link>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
     </div>

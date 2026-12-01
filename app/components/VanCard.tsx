@@ -12,14 +12,14 @@ export function VanCard({ van }: { van: VanCardT }) {
       <div className="space-y-1 p-4">
         <div className="flex items-start justify-between gap-2">
           <h3 className="font-semibold leading-tight">{van.title}</h3>
-          <Stars rating={van.rating} count={van.review_count} />
+          <Stars rating={van.rating} count={van.reviewCount} />
         </div>
         <p className="text-sm text-stone-500">
           {van.city}{van.state ? `, ${van.state}` : ""} · {van.type} · sleeps {van.sleeps}
         </p>
         <p className="pt-1 text-sm">
-          <span className="text-base font-bold">{inr(van.price_per_day)}</span>
-          <span className="text-stone-500"> /day · {van.km_per_day} km/day free</span>
+          <span className="text-base font-bold">{inr(van.pricePerDay)}</span>
+          <span className="text-stone-500"> /day · {van.kmPerDay} km/day free</span>
         </p>
       </div>
     </Link>

@@ -11,13 +11,13 @@ type Fields = {
   title: string; description: string; city: string; state: string; type: VanType;
   make: string; model: string; year: string; fuel: string; transmission: string;
   seats: string; sleeps: string; length_m: string; mileage_kmpl: string; rules: string;
-  price_per_day: string; km_per_day: string; extra_km_rate: string; deposit: string;
+  price_per_day: string; km_per_day: string; extra_km_rate: string; deposit: string; min_days: string;
 };
 
 const EMPTY: Fields = {
   title: "", description: "", city: "", state: "", type: "campervan", make: "", model: "", year: "",
   fuel: "diesel", transmission: "manual", seats: "4", sleeps: "2", length_m: "", mileage_kmpl: "", rules: "",
-  price_per_day: "", km_per_day: "250", extra_km_rate: "12", deposit: "",
+  price_per_day: "", km_per_day: "250", extra_km_rate: "12", deposit: "", min_days: "1",
 };
 
 export function VanForm() {
@@ -205,11 +205,12 @@ export function VanForm() {
             <p className="mt-2 text-xs text-stone-500">You can change any number. Renters can also message you to bargain.</p>
           </div>
         )}
-        <div className="grid gap-4 sm:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-5">
           <Field label="Price / day (₹)"><input name="price_per_day" type="number" min={500} value={f.price_per_day} onChange={set("price_per_day")} required className="input" /></Field>
           <Field label="Free km / day"><input name="km_per_day" type="number" min={0} value={f.km_per_day} onChange={set("km_per_day")} required className="input" /></Field>
           <Field label="Extra ₹ / km"><input name="extra_km_rate" type="number" min={0} value={f.extra_km_rate} onChange={set("extra_km_rate")} required className="input" /></Field>
           <Field label="Deposit (₹)"><input name="deposit" type="number" min={0} value={f.deposit} onChange={set("deposit")} className="input" /></Field>
+          <Field label="Min. trip (days)"><input name="min_days" type="number" min={1} max={60} value={f.min_days} onChange={set("min_days")} className="input" /></Field>
         </div>
       </section>
 

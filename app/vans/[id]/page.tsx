@@ -1,12 +1,15 @@
 import { notFound } from "next/navigation";
 import { currentUser } from "@/lib/auth";
+import { and, eq, notExists, sql } from "drizzle-orm";
 import { getVan, agreedPrice } from "@/lib/queries";
-import { all } from "@/lib/db";
-import { FACILITIES, FACILITY_GROUPS, parseFacilities } from "@/lib/facilities";
+import { db, schema } from "@/lib/db";
+import { calendarFor } from "@/lib/availability";
+import { addMonths, fmtDate, todayIso } from "@/lib/dates";
+import { FACILITIES, FACILITY_GROUPS } from "@/lib/facilities";
 import { inr } from "@/lib/pricing";
 import { MediaItem } from "@/app/components/Media";
 import { Stars } from "@/app/components/Stars";
-import { startConversation, addReview } from "@/app/actions";
+import { startConversation } from "@/app/actions";
 import { BookingWidget } from "./BookingWidget";
 
 export const dynamic = "force-dynamic";
@@ -18,22 +21,27 @@ export default async function VanPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const data = getVan(Number((await params).id));
+  const data = await getVan(Number((await params).id));
   if (!data) notFound();
   const sp = await searchParams;
-  const { van, media, reviews, rating } = data;
+  const { van, hostName, media, reviews, rating } = data;
   const user = await currentUser();
   const isRenter = user?.role === "renter";
-  const facilities = new Set(parseFacilities(van.facilities));
+  const facilities = new Set(van.facilities);
+  const today = todayIso();
+  const ranges = (await calendarFor(van.id, today, addMonths(today, 13))).filter((r) => r.kind !== "requested");
   const [hero, ...rest] = media;
 
   const reviewable = isRenter
-    ? all<{ id: number; start_date: string }>(
-        `SELECT b.id, b.start_date FROM bookings b
-         WHERE b.van_id = ? AND b.renter_id = ? AND b.status = 'accepted'
-           AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id)`,
-        van.id, user!.id,
-      )
+    ? await db
+        .select({ id: schema.bookings.id, startDate: schema.bookings.startDate })
+        .from(schema.bookings)
+        .where(and(
+          eq(schema.bookings.vanId, van.id),
+          eq(schema.bookings.renterId, user!.id),
+          eq(schema.bookings.status, "completed"),
+          notExists(db.select({ x: sql`1` }).from(schema.reviews).where(eq(schema.reviews.bookingId, schema.bookings.id))),
+        ))
     : [];
 
   const specs: [string, string | number | null][] = [
@@ -44,8 +52,9 @@ export default async function VanPage({
     ["Transmission", van.transmission],
     ["Seats (travelling)", van.seats],
     ["Sleeps", van.sleeps],
-    ["Length", van.length_m ? `${van.length_m} m` : null],
-    ["Mileage", van.mileage_kmpl ? `${van.mileage_kmpl} km/l` : null],
+    ["Length", van.lengthM ? `${van.lengthM} m` : null],
+    ["Mileage", van.mileageKmpl ? `${van.mileageKmpl} km/l` : null],
+    ["Minimum trip", van.minDays > 1 ? `${van.minDays} days` : null],
   ];
 
   return (
@@ -53,15 +62,17 @@ export default async function VanPage({
       {sp.created && (
         <p className="rounded-lg bg-forest-700/10 px-4 py-3 text-sm text-forest-800">Your van is live. This is how renters see it.</p>
       )}
-      {sp.error === "dates" && (
-        <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">Drop-off has to be after pick-up.</p>
-      )}
 
       <div>
-        <h1 className="text-3xl font-extrabold">{van.title}</h1>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h1 className="text-3xl font-extrabold">{van.title}</h1>
+          {user?.id === van.hostId && (
+            <a href={`/host/vans/${van.id}/calendar`} className="btn-outline">📅 Manage availability</a>
+          )}
+        </div>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-stone-500">
           <Stars rating={rating} count={reviews.length} /> · {van.city}{van.state && `, ${van.state}`} · Sleeps {van.sleeps} ·
-          Hosted by {van.host_name}
+          Hosted by {hostName}
         </p>
       </div>
 
@@ -126,7 +137,7 @@ export default async function VanPage({
           <section className="card flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="font-semibold">Want a better price or have questions?</p>
-              <p className="text-sm text-stone-500">Message {van.host_name} and make an offer. If they accept, that price is used when you book.</p>
+              <p className="text-sm text-stone-500">Message {hostName} and make an offer. If they accept, that price is used when you book.</p>
             </div>
             {isRenter ? (
               <form action={startConversation}>
@@ -143,15 +154,9 @@ export default async function VanPage({
               Reviews {rating && <span className="font-normal text-stone-500">· ★ {rating.toFixed(1)} from {reviews.length}</span>}
             </h2>
             {reviewable.map((b) => (
-              <form key={b.id} action={addReview} className="card mb-4 space-y-3">
-                <input type="hidden" name="bookingId" value={b.id} />
-                <p className="font-semibold">How was your trip from {b.start_date}?</p>
-                <select name="rating" defaultValue="5" className="input w-40">
-                  {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{"★".repeat(n)}</option>)}
-                </select>
-                <textarea name="comment" rows={3} placeholder="What did you love? Anything the next traveller should know?" className="input" />
-                <button className="btn">Post review</button>
-              </form>
+              <a key={b.id} href={`/bookings/${b.id}#review`} className="card mb-4 block hover:bg-brand-50">
+                How was your trip from {fmtDate(b.startDate)}? <span className="text-brand-600">Leave a review →</span>
+              </a>
             ))}
             {reviews.length === 0 ? (
               <p className="text-stone-500">No reviews yet.</p>
@@ -160,7 +165,7 @@ export default async function VanPage({
                 {reviews.map((r) => (
                   <li key={r.id} className="border-b border-stone-200 pb-4">
                     <p className="font-semibold">{r.name} <span className="text-amber-500">{"★".repeat(r.rating)}</span></p>
-                    <p className="text-xs text-stone-400">{r.created_at.slice(0, 10)}</p>
+                    <p className="text-xs text-stone-400">{fmtDate(r.createdAt.slice(0, 10), { month: "long", year: "numeric" })}</p>
                     {r.comment && <p className="mt-1 text-stone-700">{r.comment}</p>}
                   </li>
                 ))}
@@ -172,15 +177,18 @@ export default async function VanPage({
         <aside className="lg:sticky lg:top-20 lg:self-start">
           <BookingWidget
             vanId={van.id}
-            listedPrice={van.price_per_day}
-            agreedPrice={isRenter ? agreedPrice(van, user!.id) : van.price_per_day}
-            kmPerDay={van.km_per_day}
-            extraKmRate={van.extra_km_rate}
+            listedPrice={van.pricePerDay}
+            agreedPrice={isRenter ? await agreedPrice(van, user!.id) : van.pricePerDay}
+            kmPerDay={van.kmPerDay}
+            extraKmRate={van.extraKmRate}
             deposit={van.deposit}
-            sleeps={van.sleeps}
+            seats={van.seats}
+            minDays={van.minDays}
+            ranges={ranges}
+            today={today}
             canBook={isRenter}
           />
-          <p className="mt-3 text-center text-xs text-stone-400">Listed at {inr(van.price_per_day)}/day</p>
+          <p className="mt-3 text-center text-xs text-stone-400">Listed at {inr(van.pricePerDay)}/day</p>
         </aside>
       </div>
     </div>
