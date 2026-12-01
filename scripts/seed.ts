@@ -25,13 +25,15 @@ function scene(name: string, kind: "outside" | "inside" | "camp", theme: Theme) 
 }
 
 async function main() {
-  await db.execute(sql`TRUNCATE users, vans, van_media, bookings, booking_events, van_blocks, reviews, conversations, messages RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE users, sessions, otp_codes, vans, van_media, bookings, booking_events, van_blocks, reviews, conversations, messages RESTART IDENTITY CASCADE`);
   fs.mkdirSync(path.join(root, "data", "uploads"), { recursive: true });
   const today = todayIso();
   const d = (n: number) => addDays(today, n);
 
+  // Demo phone numbers: +91 90000 0000N (not real). Log in with them over WhatsApp in dev mode too.
+  let n = 0;
   const insUser = async (name: string, email: string, role: "host" | "renter", city: string) =>
-    (await db.insert(users).values({ name, email, role, city }).returning())[0].id;
+    (await db.insert(users).values({ name, email, role, city, phone: `+91900000000${++n}` }).returning())[0].id;
   const hosts = {
     arjun: await insUser("Arjun Mehta", "arjun@example.com", "host", "Manali"),
     priya: await insUser("Priya Nair", "priya@example.com", "host", "Kochi"),

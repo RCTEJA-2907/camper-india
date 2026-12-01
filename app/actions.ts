@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
 import { db, schema, UPLOAD_DIR, type Tx } from "@/lib/db";
 import { clearSession, requireUser, setSession } from "@/lib/auth";
+import { authConfig } from "@/lib/auth/config";
 import { FACILITY_BY_KEY } from "@/lib/facilities";
 import { estimateTrip } from "@/lib/pricing";
 import { detectPlatform } from "@/lib/ai-listing";
@@ -25,25 +26,14 @@ const num = (fd: FormData, k: string) => {
   return Number.isFinite(v) ? v : 0;
 };
 
-// ---------- auth (demo) ----------
+// ---------- auth ----------
+// Google and WhatsApp sign-in live in app/login/actions.ts.
 
+/** One-click demo accounts. Only when DEMO_LOGIN is on (default in development). */
 export async function loginAs(fd: FormData) {
+  if (!authConfig.demoLogin) redirect("/login");
   const u = await db.query.users.findFirst({ where: eq(users.id, num(fd, "userId")) });
   if (!u) redirect("/login");
-  await setSession(u.id);
-  redirect(u.role === "host" ? "/host" : "/");
-}
-
-export async function signup(fd: FormData) {
-  const name = str(fd, "name");
-  const email = str(fd, "email").toLowerCase();
-  const role = str(fd, "role") === "host" ? "host" : "renter";
-  if (!name || !email) redirect("/login?error=missing");
-  const [u] = await db
-    .insert(users)
-    .values({ name, email, role, city: str(fd, "city") || null })
-    .onConflictDoUpdate({ target: users.email, set: { name } })
-    .returning();
   await setSession(u.id);
   redirect(u.role === "host" ? "/host" : "/");
 }
