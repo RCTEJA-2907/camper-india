@@ -9,10 +9,8 @@
 //
 // `onStep` reports progress so the host sees what's happening during the ~30-60 s run.
 import "server-only";
-import fs from "node:fs";
 import fsp from "node:fs/promises";
-import path from "node:path";
-import { UPLOAD_DIR } from "../db";
+import { UPLOAD_DIR, localCopy, publishLocal, storageKind, uploadUrl } from "../storage";
 import { FACILITY_BY_KEY, VAN_TYPES } from "../facilities";
 import { detectPlatform, keywordDraft, youtubeTitle, type DraftCheck, type DraftFrame, type ListingDraft } from "../ai-listing";
 import { downloadVideo, extractAudio, extractFrames, hasAudio, makeWorkDir, videoDuration, type Frame } from "./media";
@@ -30,6 +28,7 @@ const SAFE_UPLOAD = /^[\w-]+\.(mp4|mov|m4v|webm)$/i;
 export async function analyzeVideo(source: VideoSource, caption: string, onStep: OnStep): Promise<ListingDraft> {
   const notes: string[] = [];
   const work = await makeWorkDir();
+  const scratch: string[] = []; // local copies to drop afterwards when files live in the bucket
   try {
     // 1. The video
     let file: string | null = null;
@@ -41,8 +40,9 @@ export async function analyzeVideo(source: VideoSource, caption: string, onStep:
     let videoUpload: string | undefined;
 
     if (source.kind === "upload") {
-      if (!SAFE_UPLOAD.test(source.name) || !fs.existsSync(path.join(UPLOAD_DIR, source.name))) throw new Error("Upload not found. Choose the video again.");
-      file = path.join(UPLOAD_DIR, source.name);
+      file = SAFE_UPLOAD.test(source.name) ? await localCopy(source.name) : null;
+      if (!file) throw new Error("Upload not found. Choose the video again.");
+      scratch.push(file);
       videoUpload = source.name;
       onStep("video", "Got your video");
     } else {
@@ -70,6 +70,8 @@ export async function analyzeVideo(source: VideoSource, caption: string, onStep:
       // Enough frames that every part of the van shows up at least once.
       const count = Math.max(12, Math.min(24, Math.round(duration / 3)));
       frames = await extractFrames(file, duration, count, UPLOAD_DIR);
+      await Promise.all(frames.map((f) => publishLocal(f.name)));
+      scratch.push(...frames.map((f) => f.file));
       onStep("frames", `Took ${frames.length} frames from ${Math.round(duration)} s of video`);
     }
 
@@ -97,7 +99,7 @@ export async function analyzeVideo(source: VideoSource, caption: string, onStep:
 
     const base = {
       platform, embedUrl, videoUpload, notes,
-      frames: frames.map<DraftFrame>((f) => ({ name: f.name, url: `/api/uploads/${f.name}`, seconds: f.seconds })),
+      frames: frames.map<DraftFrame>((f) => ({ name: f.name, url: uploadUrl(f.name), seconds: f.seconds })),
       sources: { frames: frames.length, transcript: transcriptSource, caption: Boolean(fullCaption) },
     };
 
@@ -121,6 +123,7 @@ export async function analyzeVideo(source: VideoSource, caption: string, onStep:
     return draft;
   } finally {
     await fsp.rm(work, { recursive: true, force: true });
+    if (storageKind === "s3") await Promise.all(scratch.map((f) => fsp.rm(f, { force: true })));
   }
 }
 

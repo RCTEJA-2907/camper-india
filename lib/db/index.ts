@@ -1,12 +1,9 @@
 import "server-only";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import path from "node:path";
-import fs from "node:fs";
 import * as schema from "./schema";
 
-export const UPLOAD_DIR = path.join(process.cwd(), "data", "uploads");
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+export { UPLOAD_DIR } from "../storage";
 
 declare global {
   // eslint-disable-next-line no-var

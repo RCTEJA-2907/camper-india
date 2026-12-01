@@ -1,0 +1,70 @@
+# Deploying Camper India
+
+The production setup is:
+
+| Piece | Service | Why |
+|---|---|---|
+| App | **Railway**, built from the `Dockerfile` | Long-running server, so the AI video builder (ffmpeg, yt-dlp, 30-60 s jobs) works. Vercel's serverless functions would time out. |
+| Database | **Neon** Postgres | Managed Postgres with a free tier and backups. Supabase also works. |
+| Photos and videos | **Cloudflare R2** | S3-compatible, no charge for downloads. AWS S3 also works. |
+| Domain and DNS | **Cloudflare** | At-cost domain prices, free DNS, and the same account as R2. |
+
+What the repo does for you:
+
+- `Dockerfile` builds the app with ffmpeg and yt-dlp installed.
+- On every start the container runs `scripts/migrate.mjs` (all SQL in `drizzle/`), then `next start`. Migrations are safe to re-run.
+- `railway.json` tells Railway to build the Dockerfile and wait for `/api/health` before switching traffic.
+- `/api/health` returns 200 when Postgres and upload storage are reachable, 503 otherwise.
+- With `S3_BUCKET` set, uploads go to the bucket; without it, to `data/uploads` (development only).
+
+## 1. Database: Neon
+
+1. Sign up at neon.tech, create a project, region **AWS Asia Pacific (Singapore)** (closest to India).
+2. Copy the connection string (Dashboard → Connect). It looks like `postgresql://user:pass@ep-xxx.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`.
+   This is `DATABASE_URL`.
+
+## 2. Storage: Cloudflare R2
+
+1. Sign up at dash.cloudflare.com. Open **R2 Object Storage** and enable it (needs a card; the free tier is 10 GB).
+2. **Create bucket** named `camper-uploads`, location hint **Asia-Pacific**.
+3. R2 → **Manage API tokens** → **Create API token**, permission **Object Read & Write**, limited to that bucket.
+   Copy the **Access Key ID**, **Secret Access Key** and the **S3 endpoint** (`https://<account-id>.r2.cloudflarestorage.com`).
+4. Optional, after the domain is live: bucket → Settings → **Custom domain** `media.<your-domain>`, and set `S3_PUBLIC_URL` to it so images load straight from Cloudflare's CDN.
+
+## 3. App: Railway
+
+1. Sign up at railway.com with GitHub. The Hobby plan ($5/month, usage included up to $5) is enough to start.
+2. **New project → Deploy from GitHub repo → camper-india**. Pick the branch to deploy (`main` once the PRs are merged).
+3. Service → **Variables**, add:
+
+   | Variable | Value |
+   |---|---|
+   | `DATABASE_URL` | from Neon |
+   | `AUTH_SECRET` | output of `openssl rand -base64 32` |
+   | `APP_URL` | `https://<your-domain>` (or the Railway URL until the domain is ready) |
+   | `ANTHROPIC_API_KEY` | from console.anthropic.com |
+   | `S3_BUCKET` | `camper-uploads` |
+   | `S3_ENDPOINT` | R2 S3 endpoint |
+   | `S3_REGION` | `auto` |
+   | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | from the R2 token |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | when ready (see README, Sign-in) |
+   | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | when ready |
+
+4. Service → **Settings → Networking → Generate Domain** to get a `*.up.railway.app` URL. Open `/api/health`; it should say `"ok": true`.
+5. Region: Settings → **Region → Southeast Asia (Singapore)**, next to Neon.
+
+Until the Google and WhatsApp keys are in, nobody can sign in on production. For a private preview you can set `DEMO_LOGIN=1`, which shows the one-click demo accounts. **Turn it off before sharing the link publicly**, since anyone could then log in as those accounts.
+
+To load the demo vans into the production database once (this **wipes all data** in it, so only on an empty database):
+`DATABASE_URL='<neon url>' npm run seed` from your Mac.
+
+## 4. Domain
+
+1. Buy the domain (Cloudflare Registrar for .com; .in at a registrar that sells it, then move DNS to Cloudflare).
+2. Railway service → Settings → Networking → **Custom Domain** → add `yourdomain.in` and `www.yourdomain.in`. Railway shows a CNAME target for each.
+3. Cloudflare → your domain → **DNS**: add those CNAME records (Cloudflare flattens the CNAME on the root). Set the proxy to **DNS only** (grey cloud) until Railway shows the certificate as issued.
+4. Set `APP_URL=https://yourdomain.in` in Railway, and add `https://yourdomain.in/api/auth/google/callback` as an authorised redirect URI in Google Cloud.
+
+## Costs to expect at launch
+
+Railway Hobby about $5-10/month, Neon free, R2 free up to 10 GB, domain about ₹800-1,200/year, plus Claude API usage per AI listing.
