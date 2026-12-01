@@ -1,9 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, CircleAlert, Film, Link2, Loader2, MessageCircleQuestion, Sparkles, Upload, X } from "lucide-react";
+import { Check, CircleAlert, Film, Link2, Loader2, MessageCircleQuestion, Plus, Sparkles, Upload, X } from "lucide-react";
 import type { ListingDraft } from "@/lib/ai-listing";
 import { FACILITY_BY_KEY } from "@/lib/facilities";
+import { SECTIONS } from "@/lib/sections";
 
 type StepKey = "upload" | "video" | "frames" | "transcript" | "ai";
 type StepState = { state: "todo" | "busy" | "done"; message: string };
@@ -36,7 +37,9 @@ export function AiBuilder({ mode, onDraft }: { mode: "claude" | "demo"; onDraft:
   const [error, setError] = useState("");
   const [steps, setSteps] = useState<Partial<Record<StepKey, StepState>>>({});
   const [draft, setDraft] = useState<ListingDraft | null>(null);
+  // Kept photos in order (first = cover), and each one's section and caption.
   const [photos, setPhotos] = useState<string[]>([]);
+  const [tags, setTags] = useState<Record<string, { section: string; caption: string }>>({});
   const [collapsed, setCollapsed] = useState(false);
   const uploaded = useRef<{ file: File; name: string } | null>(null);
 
@@ -114,6 +117,7 @@ export function AiBuilder({ mode, onDraft }: { mode: "claude" | "demo"; onDraft:
       setSteps((s) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, { ...v!, state: "done" }])));
       setDraft(got);
       setPhotos(got.photoFrames);
+      setTags(Object.fromEntries(got.frames.map((f) => [f.name, { section: f.section ?? "", caption: f.label ?? "" }])));
       onDraft(got);
     } catch (e) {
       setError((e as Error).message);
@@ -124,6 +128,14 @@ export function AiBuilder({ mode, onDraft }: { mode: "claude" | "demo"; onDraft:
   }
 
   const togglePhoto = (name: string) => setPhotos((p) => (p.includes(name) ? p.filter((x) => x !== name) : [...p, name]));
+  const makeCover = (name: string) => setPhotos((p) => [name, ...p.filter((x) => x !== name)]);
+  const tag = (name: string, patch: Partial<{ section: string; caption: string }>) =>
+    setTags((t) => ({ ...t, [name]: { ...(t[name] ?? { section: "", caption: "" }), ...patch } }));
+  const frameByName = new Map(draft?.frames.map((f) => [f.name, f]));
+  const groups = [...SECTIONS.map((x) => ({ key: x.key as string, label: x.label as string })), { key: "", label: "No section yet" }]
+    .map((g) => ({ ...g, names: photos.filter((n) => (tags[n]?.section ?? "") === g.key) }))
+    .filter((g) => g.names.length);
+  const spare = draft?.frames.filter((f) => !photos.includes(f.name)) ?? [];
   const visibleSteps = STEPS.filter((s) => steps[s.key] || (busy && s.key !== "upload"));
   const lowChecks = draft?.checks.filter((c) => c.confidence !== "high") ?? [];
 
@@ -134,7 +146,7 @@ export function AiBuilder({ mode, onDraft }: { mode: "claude" | "demo"; onDraft:
         <div>
           <h2 className="section-title flex items-center gap-2"><Sparkles className="h-5 w-5 text-brand-300" /> Build your listing from a video</h2>
           <p className="mt-1 text-sm text-white/70">
-            Share your van tour. AI watches it, fills in the specs, sleeping spots and facilities, writes the description and picks photos. You check everything before publishing.
+            Share your van tour. AI watches it, fills in the specs, sleeping spots and facilities, writes the description and picks photos of each part of the van. You check everything before publishing.
           </p>
         </div>
         <span className={`rounded-full px-3 py-1 text-xs font-bold ${mode === "claude" ? "bg-brand-500/20 text-brand-200 ring-1 ring-brand-300/40" : "bg-amber-400/15 text-amber-200 ring-1 ring-amber-300/40"}`}>
@@ -207,23 +219,58 @@ export function AiBuilder({ mode, onDraft }: { mode: "claude" | "demo"; onDraft:
           </div>
 
           {draft.frames.length > 0 && (
-            <div>
-              <p className="label">Photos from your video</p>
-              <p className="mb-2 text-xs text-stone-500">Tap to add or remove. The first one you keep is the cover unless you upload your own photos below.</p>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                {draft.frames.map((f) => {
-                  const i = photos.indexOf(f.name);
-                  return (
-                    <button key={f.name} type="button" onClick={() => togglePhoto(f.name)} title={f.label} className={`group relative aspect-[4/3] overflow-hidden rounded-xl bg-stone-100 ring-2 transition ${i >= 0 ? "ring-brand-500" : "ring-transparent opacity-60 hover:opacity-100"}`}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={f.url} alt={f.label ?? `Frame at ${f.seconds}s`} className="h-full w-full object-cover" />
-                      {i >= 0 && <span className="absolute top-1 right-1 grid h-5 w-5 place-items-center rounded-full bg-brand-500 text-white"><Check className="h-3 w-3" /></span>}
-                      {i === 0 && <span className="absolute top-1 left-1 rounded-full bg-ink-900/80 px-2 py-0.5 text-[10px] font-bold text-white">Cover</span>}
-                      {f.label && <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 px-1.5 pt-3 pb-1 text-left text-[10px] font-medium text-white">{f.label}</span>}
-                    </button>
-                  );
-                })}
+            <div className="space-y-4">
+              <div>
+                <p className="label">Photos by section</p>
+                <p className="text-xs text-stone-500">
+                  Renters can browse your van section by section. Change a photo's section or caption if it's off. The cover is the main photo unless you upload your own below.
+                </p>
               </div>
+              {groups.length === 0 && <p className="text-stone-500">No photos kept yet. Tap a frame below to add it.</p>}
+              {groups.map((g) => (
+                <div key={g.key || "none"}>
+                  <p className="mb-1.5 text-xs font-bold tracking-wide text-stone-500 uppercase">{g.label} <span className="font-medium normal-case">· {g.names.length}</span></p>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {g.names.map((n) => {
+                      const f = frameByName.get(n)!;
+                      const t = tags[n] ?? { section: "", caption: "" };
+                      return (
+                        <div key={n} className="space-y-1">
+                          <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-stone-100 ring-2 ring-brand-500">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={f.url} alt={t.caption || "Frame"} className="h-full w-full object-cover" />
+                            {photos[0] === n ? (
+                              <span className="absolute top-1 left-1 rounded-full bg-ink-900/80 px-2 py-0.5 text-[10px] font-bold text-white">Cover</span>
+                            ) : (
+                              <button type="button" onClick={() => makeCover(n)} className="absolute top-1 left-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-stone-800 hover:bg-white">Make cover</button>
+                            )}
+                            <button type="button" onClick={() => togglePhoto(n)} aria-label="Remove photo" className="absolute top-1 right-1 grid h-6 w-6 place-items-center rounded-full bg-white/85 text-stone-800 hover:bg-white"><X className="h-3.5 w-3.5" /></button>
+                          </div>
+                          <select value={t.section} onChange={(e) => tag(n, { section: e.target.value })} aria-label="Section" className="w-full rounded-lg bg-stone-50 px-2 py-1 text-xs font-semibold ring-1 ring-stone-200">
+                            <option value="">No section</option>
+                            {SECTIONS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+                          </select>
+                          <input value={t.caption} onChange={(e) => tag(n, { caption: e.target.value })} maxLength={80} placeholder="Caption" aria-label="Caption" className="w-full rounded-lg px-2 py-1 text-xs ring-1 ring-stone-200" />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+              {spare.length > 0 && (
+                <div>
+                  <p className="mb-1.5 text-xs font-bold tracking-wide text-stone-500 uppercase">More frames from your video <span className="font-medium normal-case">· tap to add</span></p>
+                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+                    {spare.map((f) => (
+                      <button key={f.name} type="button" onClick={() => togglePhoto(f.name)} className="relative aspect-[4/3] overflow-hidden rounded-lg bg-stone-100 opacity-70 ring-1 ring-stone-200 transition hover:opacity-100">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={f.url} alt={`Frame at ${f.seconds}s`} className="h-full w-full object-cover" />
+                        <span className="absolute right-0.5 bottom-0.5 grid h-4 w-4 place-items-center rounded-full bg-white/90 text-stone-800"><Plus className="h-3 w-3" /></span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -258,7 +305,7 @@ export function AiBuilder({ mode, onDraft }: { mode: "claude" | "demo"; onDraft:
 
       {/* What the publish action receives from the builder */}
       {draft && <input type="hidden" name="ai_draft" value={JSON.stringify({ ...draft, frames: undefined })} />}
-      {photos.map((p) => <input key={p} type="hidden" name="ai_photos" value={p} />)}
+      {photos.map((p) => <input key={p} type="hidden" name="ai_photos" value={JSON.stringify({ name: p, section: tags[p]?.section || null, caption: tags[p]?.caption ?? "" })} />)}
       {draft?.videoUpload && <input type="hidden" name="ai_video" value={draft.videoUpload} />}
     </section>
   );

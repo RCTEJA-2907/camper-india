@@ -4,6 +4,7 @@ import "server-only";
 import fs from "node:fs/promises";
 import Anthropic from "@anthropic-ai/sdk";
 import { FACILITIES, VAN_TYPES } from "../facilities";
+import { SECTIONS, type SectionKey } from "../sections";
 import type { Confidence, DraftCheck } from "../ai-listing";
 import type { VanType } from "../types";
 import { fmtTime, type Frame } from "./media";
@@ -21,7 +22,7 @@ const SCHEMA = {
   additionalProperties: false,
   required: [
     "title", "description", "highlights", "type", "make", "model", "year", "fuel", "transmission", "seats", "sleeps",
-    "length_m", "mileage_kmpl", "facilities", "rules", "city", "state", "photo_frames", "frame_labels", "checks", "questions",
+    "length_m", "mileage_kmpl", "facilities", "rules", "city", "state", "cover_frame", "photos", "checks", "questions",
   ],
   properties: {
     title: { type: "string" },
@@ -41,10 +42,19 @@ const SCHEMA = {
     rules: nullable("string"),
     city: nullable("string"),
     state: nullable("string"),
-    photo_frames: { type: "array", items: { type: "integer" } },
-    frame_labels: {
+    cover_frame: nullable("integer"),
+    photos: {
       type: "array",
-      items: { type: "object", additionalProperties: false, required: ["frame", "label"], properties: { frame: { type: "integer" }, label: { type: "string" } } },
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["frame", "section", "caption"],
+        properties: {
+          frame: { type: "integer" },
+          section: { type: "string", enum: SECTIONS.map((x) => x.key) },
+          caption: { type: "string" },
+        },
+      },
     },
     checks: {
       type: "array",
@@ -81,8 +91,8 @@ export interface ClaudeListing {
   rules: string | null;
   city: string | null;
   state: string | null;
-  photo_frames: number[];
-  frame_labels: { frame: number; label: string }[];
+  cover_frame: number | null;
+  photos: { frame: number; section: SectionKey; caption: string }[];
   checks: { field: string; confidence: Confidence; evidence: string }[];
   questions: string[];
 }
@@ -105,8 +115,13 @@ Writing rules.
 - Description: 120 to 180 words in warm, confident English for Indian travellers. Open with the experience (where this van takes you), then the layout, sleeping, kitchen, bathroom and power, then who it suits (couples, families, friends, workations). Only mention features you are including in the facilities or checks. No emojis, no hashtags, no exclamation marks, no prices.
 - Highlights: 3 to 5 short phrases (under 8 words each) a renter would scan, such as "Hot-water shower and cassette toilet".
 - Rules: house rules only if the host states them, else null.
-- Photo frames: pick up to 6 frame numbers that would make the best listing photos (sharp, well lit, showing distinct areas), best cover shot first. Skip blurry frames, faces in close-up, and title cards.
-- Frame labels: a 2 to 6 word label for each frame you picked as a photo.`;
+Photos, section by section. Renters browse the listing's photos by part of the van, so tag the best frames by section.
+- Sections: ${SECTIONS.map((x) => `${x.key} (${x.label})`).join(", ")}.
+- For every section the video shows, pick the 1 to 3 best frames of it (sharp, well lit, each showing something different). Skip sections the video doesn't show. Skip blurry frames, close-ups of faces, and title or text cards.
+- A frame belongs to the one section it mainly shows. Put each frame in at most one section.
+- Caption each photo in 3 to 8 words with what a renter sees, for example "Double bed with storage underneath" or "Two-burner stove beside the sink". Only describe what's visible.
+- Order photos the way a tour would go: exterior, cabin, living, sleeping, kitchen, bathroom, storage, power, outdoor.
+- Cover frame: the single most inviting frame for the listing's main photo, usually a clear exterior or the van at a scenic spot. It must be one of your photos. Null if no frame is good enough.`;
 
 export async function askClaude(input: {
   frames: Frame[];

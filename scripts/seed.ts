@@ -108,9 +108,9 @@ async function main() {
       kmPerDay: v.km, extraKmRate: v.extra, deposit: v.deposit, minDays: v.type === "motorhome" ? 3 : 2,
     }).returning();
     await db.insert(vanMedia).values([
-      { vanId: row.id, kind: "image", url: scene(`van${i + 1}-outside`, "outside", v.theme), sort: 0 },
-      { vanId: row.id, kind: "image", url: scene(`van${i + 1}-inside`, "inside", v.theme), sort: 1 },
-      { vanId: row.id, kind: "image", url: scene(`van${i + 1}-camp`, "camp", v.theme), sort: 2 },
+      { vanId: row.id, kind: "image", url: scene(`van${i + 1}-outside`, "outside", v.theme), sort: 0, section: "exterior", caption: "Outside view" },
+      { vanId: row.id, kind: "image", url: scene(`van${i + 1}-inside`, "inside", v.theme), sort: 1, section: "living", caption: "Inside the van" },
+      { vanId: row.id, kind: "image", url: scene(`van${i + 1}-camp`, "camp", v.theme), sort: 2, section: "outdoor", caption: "Camp set-up" },
     ]);
     vanRows.push(row);
   }

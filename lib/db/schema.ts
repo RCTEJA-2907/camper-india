@@ -82,6 +82,8 @@ export const vanMedia = pgTable("van_media", {
   kind: mediaKindEnum("kind").notNull(),
   url: text("url").notNull(),
   sort: integer("sort").notNull().default(0),
+  section: text("section"), // a key from lib/sections.ts, e.g. "kitchen"; null = untagged
+  caption: text("caption").notNull().default(""),
 });
 
 // Dates are [start_date, end_date): end_date is the drop-off day, when the van is free again.

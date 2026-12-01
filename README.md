@@ -67,7 +67,8 @@ A host uploads a walkaround video or pastes a YouTube / Instagram link on `/host
 4. **Claude watches the frames** and reads the title, caption and transcript (`claude-opus-5-5`, structured JSON output)
    and fills every field: type, make, model, year, fuel, transmission, seats, sleeping spots, length, mileage,
    facilities, house rules, pick-up city. It writes the title, a 120-180 word description and highlights, picks
-   the best frames as listing photos, and says where each detail came from (frame + timestamp, or a quote) with a
+   the best 1-3 frames of each part of the van (exterior, cabin, living, sleeping, kitchen, bathroom, storage, power,
+   outdoor) as captioned listing photos, and says where each detail came from (frame + timestamp, or a quote) with a
    confidence level, plus questions the video can't answer.
 5. **The host reviews.** Filled fields are marked AI (and "Check" when inferred), the evidence and questions are shown,
    frames can be kept or dropped as photos, and publishing needs a tick that the details were checked.
@@ -83,6 +84,12 @@ Code: `lib/ai/analyze.ts` (pipeline), `lib/ai/media.ts` (yt-dlp, ffmpeg), `lib/a
 | --- | --- | --- |
 | `ANTHROPIC_API_KEY` | Real AI (otherwise demo mode) | console.anthropic.com → API keys. Add billing credit. |
 | `OPENAI_API_KEY` | Optional: voice-over of uploads and reels without captions | platform.openai.com → API keys (Whisper). |
+
+### Photos by section
+
+Every photo has a `section` (keys in `lib/sections.ts`) and a `caption` on `van_media`. The van page has a
+"Look around the van" gallery with a tab per section. Hosts retag, caption, reorder the cover, remove or add photos
+into a section on `/host/vans/:id/photos` (linked from the dashboard and the van page).
 
 ## Availability and bookings
 

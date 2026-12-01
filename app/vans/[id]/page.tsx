@@ -11,9 +11,10 @@ import { MediaItem } from "@/app/components/Media";
 import { Stars } from "@/app/components/Stars";
 import { startConversation } from "@/app/actions";
 import { BookingWidget } from "./BookingWidget";
+import { SectionGallery } from "./SectionGallery";
 import { Avatar } from "@/app/components/Avatar";
 import { FacilityIcon } from "@/app/components/FacilityIcon";
-import { BedDouble, CalendarDays, Cog, Fuel, Gauge, IndianRupee, MapPin, MessageCircle, ShieldCheck, Sparkles, Star } from "lucide-react";
+import { BedDouble, CalendarDays, Images, Cog, Fuel, Gauge, IndianRupee, MapPin, MessageCircle, ShieldCheck, Sparkles, Star } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -79,7 +80,10 @@ export default async function VanPage({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="max-w-3xl text-3xl leading-tight font-extrabold sm:text-5xl">{van.title}</h1>
           {user?.id === van.hostId && (
-            <a href={`/host/vans/${van.id}/calendar`} className="btn-outline"><CalendarDays className="h-4 w-4" /> Manage availability</a>
+            <div className="flex flex-wrap gap-2">
+              <a href={`/host/vans/${van.id}/photos`} className="btn-outline"><Images className="h-4 w-4" /> Edit photos</a>
+              <a href={`/host/vans/${van.id}/calendar`} className="btn-outline"><CalendarDays className="h-4 w-4" /> Manage availability</a>
+            </div>
           )}
         </div>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-600">
@@ -135,6 +139,8 @@ export default async function VanPage({
               <p className="text-[17px] leading-relaxed whitespace-pre-line text-stone-700">{van.description}</p>
             </section>
           )}
+
+          {media.filter((m) => m.kind === "image").length > 1 && <SectionGallery media={media} />}
 
           <section className="space-y-4">
             <h2 className="section-title">What this van offers</h2>

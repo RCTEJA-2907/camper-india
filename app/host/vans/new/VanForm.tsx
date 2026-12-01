@@ -8,6 +8,7 @@ import type { ListingDraft } from "@/lib/ai-listing";
 import type { VanType } from "@/lib/types";
 import { ImagePlus, Lightbulb, Sparkles } from "lucide-react";
 import { AiBuilder } from "./AiBuilder";
+import { SECTIONS } from "@/lib/sections";
 import type { Confidence } from "@/lib/ai-listing";
 import { FacilityIcon } from "@/app/components/FacilityIcon";
 
@@ -162,7 +163,14 @@ export function VanForm({ aiMode }: { aiMode: "claude" | "demo" }) {
           <span className="text-sm font-semibold">Choose photos and videos</span>
           <input name="media" type="file" multiple accept="image/*,video/*" className="block max-w-full text-sm file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-ink-900 file:px-4 file:py-2 file:text-sm file:font-bold file:text-white" />
         </label>
-        <p className="text-xs text-stone-500">The first photo is the cover. Short walkaround videos (MP4) work well.</p>
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-semibold">These photos show the</span>
+          <select name="media_section" defaultValue="" className="rounded-lg bg-white px-2 py-1 ring-1 ring-stone-300">
+            <option value="">(mixed / no section)</option>
+            {SECTIONS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+          </select>
+        </label>
+        <p className="text-xs text-stone-500">The first photo is the cover. Short walkaround videos (MP4) work well. After publishing you can sort every photo into sections from your dashboard.</p>
       </section>
 
       {/* 6. Pricing */}

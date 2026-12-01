@@ -6,6 +6,7 @@
 // gaps if Claude is unavailable.
 import { FACILITIES, VAN_TYPES } from "./facilities";
 import type { VanType } from "./types";
+import type { SectionKey } from "./sections";
 
 export type Confidence = "high" | "medium" | "low";
 
@@ -13,7 +14,8 @@ export interface DraftFrame {
   name: string; // file name in data/uploads
   url: string; // /api/uploads/<name>
   seconds: number;
-  label?: string; // what Claude saw, e.g. "Kitchen with 2-burner stove"
+  label?: string; // caption, e.g. "Two-burner stove beside the sink"
+  section?: SectionKey; // part of the van it shows, set on frames picked as photos
 }
 
 export interface DraftCheck {
@@ -46,7 +48,7 @@ export interface ListingDraft {
   state?: string;
   facilities: string[];
   frames: DraftFrame[];
-  /** Frames Claude recommends as listing photos, best cover first. */
+  /** Frames Claude picked as listing photos (tagged by section in `frames`), cover first. */
   photoFrames: string[];
   checks: DraftCheck[];
   /** Things the video can't answer, for the host to fill in. */

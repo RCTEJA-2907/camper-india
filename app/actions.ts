@@ -11,6 +11,7 @@ import { db, schema, UPLOAD_DIR, type Tx } from "@/lib/db";
 import { clearSession, requireUser, setSession } from "@/lib/auth";
 import { authConfig } from "@/lib/auth/config";
 import { FACILITY_BY_KEY } from "@/lib/facilities";
+import { isSection } from "@/lib/sections";
 import { estimateTrip } from "@/lib/pricing";
 import { detectPlatform } from "@/lib/ai-listing";
 import { agreedPrice } from "@/lib/queries";
@@ -93,21 +94,26 @@ export async function createVan(fd: FormData) {
   }).returning();
 
   // Photos first (the first one is the cover), then videos, then the YouTube/Instagram embed.
-  const files: { kind: "image" | "video"; url: string }[] = [];
+  const files: { kind: "image" | "video"; url: string; section?: string | null; caption?: string }[] = [];
+  const ownSection = isSection(str(fd, "media_section")) ? str(fd, "media_section") : null;
   for (const f of fd.getAll("media")) {
     const saved = await saveUpload(f as File);
-    if (saved) files.push(saved);
+    if (saved) files.push({ ...saved, section: saved.kind === "image" ? ownSection : null });
   }
-  // Frames the host kept from the AI builder, and the tour video they uploaded to it.
+  // Frames the host kept from the AI builder (with section + caption), and the tour video they uploaded to it.
   // Both already sit in data/uploads; accept only names the builder produces.
-  for (const name of fd.getAll("ai_photos").map(String)) {
-    if (/^frame-[\w-]+\.jpg$/.test(name) && existsSync(path.join(UPLOAD_DIR, name))) files.push({ kind: "image", url: `/api/uploads/${name}` });
+  for (const raw of fd.getAll("ai_photos").map(String)) {
+    let p: { name?: unknown; section?: unknown; caption?: unknown };
+    try { p = JSON.parse(raw); } catch { continue; }
+    const name = String(p.name ?? "");
+    if (!/^frame-[\w-]+\.jpg$/.test(name) || !existsSync(path.join(UPLOAD_DIR, name))) continue;
+    files.push({ kind: "image", url: `/api/uploads/${name}`, section: isSection(p.section) ? p.section : null, caption: String(p.caption ?? "").trim().slice(0, 80) });
   }
   const tour = str(fd, "ai_video");
-  if (/^tour-[\w-]+\.(mp4|mov|m4v|webm)$/i.test(tour) && existsSync(path.join(UPLOAD_DIR, tour))) files.push({ kind: "video", url: `/api/uploads/${tour}` });
+  if (/^tour-[\w-]+\.(mp4|mov|m4v|webm)$/i.test(tour) && existsSync(path.join(UPLOAD_DIR, tour))) files.push({ kind: "video", url: `/api/uploads/${tour}`, section: null, caption: "Video tour" });
 
   const media: (typeof vanMedia.$inferInsert)[] = [...files.filter((m) => m.kind === "image"), ...files.filter((m) => m.kind === "video")]
-    .map((m, i) => ({ vanId: van.id, kind: m.kind, url: m.url, sort: i }));
+    .map((m, i) => ({ vanId: van.id, kind: m.kind, url: m.url, sort: i, section: m.section ?? null, caption: m.caption ?? "" }));
   const embed = sourceVideo ? detectPlatform(sourceVideo).embedUrl : null;
   if (embed) media.push({ vanId: van.id, kind: "embed", url: embed, sort: media.length });
   if (media.length) await db.insert(vanMedia).values(media);
@@ -120,6 +126,48 @@ async function ownVan(vanId: number, hostId: number) {
   const van = await db.query.vans.findFirst({ where: and(eq(vans.id, vanId), eq(vans.hostId, hostId)) });
   if (!van) throw new Error("Van not found");
   return van;
+}
+
+// ---------- host: photos by section ----------
+
+/** Save section, caption, cover and removals for a van's photos (from /host/vans/:id/photos). */
+export async function updatePhotos(fd: FormData) {
+  const host = await requireUser("host");
+  const van = await ownVan(num(fd, "vanId"), host.id);
+  const media = await db.select().from(vanMedia).where(eq(vanMedia.vanId, van.id));
+  const cover = num(fd, "cover");
+  const remove = new Set(fd.getAll("remove").map(Number));
+  // Cover first, then the rest in their current order.
+  const kept = media.filter((m) => !remove.has(m.id)).sort((a, b) => (a.id === cover ? -1 : b.id === cover ? 1 : a.sort - b.sort));
+  await db.transaction(async (tx) => {
+    if (remove.size) await tx.delete(vanMedia).where(and(eq(vanMedia.vanId, van.id), inArray(vanMedia.id, [...remove])));
+    for (const [i, m] of kept.entries()) {
+      const section = str(fd, `section_${m.id}`);
+      await tx.update(vanMedia).set({
+        sort: i,
+        section: m.kind === "image" && isSection(section) ? section : null,
+        caption: fd.has(`caption_${m.id}`) ? str(fd, `caption_${m.id}`).slice(0, 80) : m.caption,
+      }).where(eq(vanMedia.id, m.id));
+    }
+  });
+  revalidatePath(`/vans/${van.id}`);
+  redirect(`/host/vans/${van.id}/photos?saved=1`);
+}
+
+/** Upload more photos straight into one section. */
+export async function addPhotos(fd: FormData) {
+  const host = await requireUser("host");
+  const van = await ownVan(num(fd, "vanId"), host.id);
+  const section = isSection(str(fd, "section")) ? str(fd, "section") : null;
+  const [{ max }] = await db.select({ max: sql<number>`coalesce(max(${vanMedia.sort}), -1)` }).from(vanMedia).where(eq(vanMedia.vanId, van.id));
+  const rows: (typeof vanMedia.$inferInsert)[] = [];
+  for (const f of fd.getAll("photos")) {
+    const saved = await saveUpload(f as File);
+    if (saved) rows.push({ vanId: van.id, kind: saved.kind, url: saved.url, sort: Number(max) + 1 + rows.length, section: saved.kind === "image" ? section : null, caption: str(fd, "caption").slice(0, 80) });
+  }
+  if (rows.length) await db.insert(vanMedia).values(rows);
+  revalidatePath(`/vans/${van.id}`);
+  redirect(`/host/vans/${van.id}/photos?added=${rows.length}`);
 }
 
 // ---------- host: availability ----------

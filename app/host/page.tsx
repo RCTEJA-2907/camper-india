@@ -5,7 +5,7 @@ import { bookingTab } from "@/lib/bookings";
 import { todayIso } from "@/lib/dates";
 import { inr } from "@/lib/pricing";
 import { BookingList, EmptyState } from "../components/BookingList";
-import { BellRing, CalendarCheck, CalendarDays, Plus, Route, TrendingUp, Wallet } from "lucide-react";
+import { BellRing, CalendarCheck, CalendarDays, Images, Plus, Route, TrendingUp, Wallet } from "lucide-react";
 import { Stars } from "../components/Stars";
 
 export const dynamic = "force-dynamic";
@@ -82,7 +82,10 @@ export default async function HostDashboard() {
                     <Link href={`/vans/${v.id}`} className="font-bold leading-snug hover:text-brand-600">{v.title}</Link>
                     <span className="shrink-0"><Stars rating={v.rating} count={v.reviewCount} /></span>
                   </div>
-                  <Link href={`/host/vans/${v.id}/calendar`} className="btn-outline w-full py-2"><CalendarDays className="h-4 w-4" /> Calendar & availability</Link>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link href={`/host/vans/${v.id}/calendar`} className="btn-outline py-2"><CalendarDays className="h-4 w-4" /> Calendar</Link>
+                    <Link href={`/host/vans/${v.id}/photos`} className="btn-outline py-2"><Images className="h-4 w-4" /> Photos</Link>
+                  </div>
                 </div>
               </li>
             ))}

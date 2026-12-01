@@ -17,6 +17,7 @@ import { FACILITY_BY_KEY, VAN_TYPES } from "../facilities";
 import { detectPlatform, keywordDraft, youtubeTitle, type DraftCheck, type DraftFrame, type ListingDraft } from "../ai-listing";
 import { downloadVideo, extractAudio, extractFrames, hasAudio, makeWorkDir, videoDuration, type Frame } from "./media";
 import { transcribe, transcriptionEnabled } from "./transcribe";
+import { isSection } from "../sections";
 import { askClaude, claudeEnabled, MODEL, toChecks, type ClaudeListing } from "./claude";
 
 export type Step = "video" | "frames" | "transcript" | "ai" | "done";
@@ -66,7 +67,8 @@ export async function analyzeVideo(source: VideoSource, caption: string, onStep:
     if (file) {
       onStep("frames", "Cutting the video into frames…");
       const duration = await videoDuration(file);
-      const count = Math.max(8, Math.min(20, Math.round(duration / 5)));
+      // Enough frames that every part of the van shows up at least once.
+      const count = Math.max(12, Math.min(24, Math.round(duration / 3)));
       frames = await extractFrames(file, duration, count, UPLOAD_DIR);
       onStep("frames", `Took ${frames.length} frames from ${Math.round(duration)} s of video`);
     }
@@ -125,10 +127,20 @@ export async function analyzeVideo(source: VideoSource, caption: string, onStep:
 type Base = Pick<ListingDraft, "platform" | "embedUrl" | "videoUpload" | "notes" | "frames" | "sources">;
 
 function fromClaude(l: ClaudeListing, frames: Frame[], base: Base): ListingDraft {
-  const byIndex = new Map(frames.map((f) => [f.index, f]));
-  const labels = new Map(l.frame_labels.map((x) => [x.frame, x.label]));
-  const draftFrames = base.frames.map((f, i) => ({ ...f, label: labels.get(frames[i].index) }));
-  const photoFrames = l.photo_frames.map((n) => byIndex.get(n)?.name).filter((n): n is string => Boolean(n)).slice(0, 6);
+  // Tag frames with their section and caption; the cover goes first, the rest in tour order.
+  const byIndex = new Map(frames.map((f, i) => [f.index, i]));
+  const draftFrames = base.frames.map((f) => ({ ...f }));
+  const picked: string[] = [];
+  for (const p of l.photos) {
+    const i = byIndex.get(p.frame);
+    if (i === undefined || !isSection(p.section) || picked.includes(draftFrames[i].name)) continue;
+    draftFrames[i].section = p.section;
+    draftFrames[i].label = p.caption.trim().slice(0, 80);
+    picked.push(draftFrames[i].name);
+  }
+  const cover = l.cover_frame !== null ? byIndex.get(l.cover_frame) : undefined;
+  const coverName = cover !== undefined ? draftFrames[cover].name : null;
+  const photoFrames = coverName && picked.includes(coverName) ? [coverName, ...picked.filter((n) => n !== coverName)] : picked;
   const pos = (n: number | null, max: number) => (n && n > 0 && n <= max ? n : undefined);
   const highlights = l.highlights.filter(Boolean).slice(0, 5);
   return {
