@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
-import { CalendarCheck, Compass, LayoutDashboard, LogOut, MessageCircle, Plus, Route } from "lucide-react";
+import { BookOpen, CalendarCheck, Compass, LayoutDashboard, LogOut, Map, MessageCircle, Plus, Route } from "lucide-react";
 import "./globals.css";
 import { currentUser } from "@/lib/auth";
 import { logout } from "./actions";
@@ -31,7 +31,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   <span className="block text-sm font-bold">{user.name}</span>
                   <span className="block text-xs text-stone-500 capitalize">{user.role}</span>
                 </span>
-                <Avatar name={user.name} size="sm" />
+                <Link href={`/travellers/${user.id}`} title="Your profile and badges" className="rounded-full transition hover:opacity-85">
+                  <Avatar name={user.name} size="sm" />
+                </Link>
                 <button title="Log out" className="grid h-9 w-9 cursor-pointer place-items-center rounded-full text-stone-500 transition hover:bg-stone-100 hover:text-stone-900">
                   <LogOut className="h-4 w-4" />
                   <span className="sr-only">Log out</span>
@@ -47,6 +49,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             )}
             <nav className="-mx-4 flex w-[calc(100%+2rem)] gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:w-auto sm:overflow-visible sm:px-0 sm:pb-0 max-sm:order-last [scrollbar-width:none]">
               <NavLink href="/"><Compass className="h-4 w-4" />Explore</NavLink>
+              <NavLink href="/circuits"><Map className="h-4 w-4" />Circuits</NavLink>
+              <NavLink href="/stories"><BookOpen className="h-4 w-4" />Stories</NavLink>
               {user?.role === "renter" && <NavLink href="/trips"><Route className="h-4 w-4" />My trips</NavLink>}
               {user?.role === "host" && <NavLink href="/host"><LayoutDashboard className="h-4 w-4" />Dashboard</NavLink>}
               {user?.role === "host" && <NavLink href="/host/bookings"><CalendarCheck className="h-4 w-4" />Bookings</NavLink>}
@@ -65,6 +69,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <div className="space-y-2 text-sm">
               <p className="font-bold text-white">Travel</p>
               <Link href="/" className="block hover:text-white">Explore vans</Link>
+              <Link href="/circuits" className="block hover:text-white">Campervan circuits</Link>
+              <Link href="/stories" className="block hover:text-white">Travel stories</Link>
               {user?.role === "renter" && <Link href="/trips" className="block hover:text-white">My trips</Link>}
             </div>
             <div className="space-y-2 text-sm">

@@ -10,11 +10,14 @@ import * as schema from "../lib/db/schema";
 import { addDays, daysBetween, todayIso } from "../lib/dates";
 import { estimateTrip } from "../lib/pricing";
 import { drawScene, THEMES, type Theme } from "./scenes";
+import { CIRCUITS } from "./circuits-data";
+import { SEED_STORIES } from "./stories-data";
 
 const root = path.resolve(import.meta.dirname, "..");
 const pool = new Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://camper:camper@localhost:5432/camper" });
 const db = drizzle(pool, { schema });
 const { users, vans, vanMedia, bookings, bookingEvents, vanBlocks, reviews, conversations, messages } = schema;
+const { places, circuits, circuitStops, circuitFollows, placeCheckins, stories, storyCheers } = schema;
 
 // ---- illustrated placeholder photos (no external image hosting needed) ----
 const seedDir = path.join(root, "public", "seed");
@@ -25,7 +28,7 @@ function scene(name: string, kind: "outside" | "inside" | "camp", theme: Theme) 
 }
 
 async function main() {
-  await db.execute(sql`TRUNCATE users, sessions, otp_codes, vans, van_media, bookings, booking_events, van_blocks, reviews, conversations, messages RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE story_cheers, stories, place_checkins, circuit_follows, circuit_stops, circuits, places, users, sessions, otp_codes, vans, van_media, bookings, booking_events, van_blocks, reviews, conversations, messages RESTART IDENTITY CASCADE`);
   fs.mkdirSync(path.join(root, "data", "uploads"), { recursive: true });
   const today = todayIso();
   const d = (n: number) => addDays(today, n);
@@ -45,6 +48,8 @@ async function main() {
     rohan: await insUser("Rohan Gupta", "rohan@example.com", "renter", "Delhi"),
     meera: await insUser("Meera Iyer", "meera@example.com", "renter", "Mumbai"),
   };
+  // Added after the renters so the earlier demo phone numbers stay the same.
+  const banri = await insUser("Banri Lyngdoh", "banri@example.com", "host", "Guwahati");
 
   const vanData = [
     {
@@ -96,6 +101,16 @@ async function main() {
       rules: "No off-roading in restricted zones.",
       price: 8200, km: 250, extra: 15, deposit: 25000,
       theme: THEMES.ladakh,
+    },
+    {
+      host: banri, title: "Meghalaya Cloud Camper",
+      description: "A sturdy high-roof camper set up for the Northeast: good ground clearance, rain awning, a heater for Tawang nights and a fridge stocked with local tea. Permit help for Arunachal included.",
+      city: "Guwahati", state: "Assam", type: "campervan", make: "Force", model: "Traveller", year: 2021, fuel: "diesel",
+      transmission: "manual", seats: 5, sleeps: 3, length: 5.5, mileage: 11,
+      facilities: ["double_bed", "bedding", "kitchen", "stove", "fridge", "sink", "heater", "inverter", "charging", "awning", "camping_gear"],
+      rules: "Driver must be comfortable on hill roads. No smoking inside.",
+      price: 6800, km: 250, extra: 13, deposit: 18000,
+      theme: THEMES.northeast,
     },
   ];
 
@@ -173,7 +188,62 @@ async function main() {
     { conversationId: c.id, senderId: renters.meera, body: "Would you do this for a 7-day booking?", offerPricePerDay: 11500, offerStatus: "pending", createdAt: t("09:31") },
   ]);
 
-  console.log(`Seeded ${Object.keys(hosts).length} hosts, ${Object.keys(renters).length} renters, ${vanRows.length} vans (today = ${today}).`);
+  // ---- community: circuits, check-ins and stories ----
+  const placeIds = new Map<string, number>();
+  const circuitIds = new Map<string, number>();
+  for (const c of CIRCUITS) {
+    const [row] = await db.insert(circuits).values({
+      slug: c.slug, title: c.title, tagline: c.tagline, description: c.description, region: c.region, states: c.states,
+      startCity: c.startCity, endCity: c.endCity, days: c.days, distanceKm: c.distanceKm, bestSeason: c.bestSeason,
+      difficulty: c.difficulty, tone: c.tone, badgeName: c.badgeName, tips: c.tips,
+      coverUrl: scene(`circuit-${c.slug}`, "outside", THEMES[c.theme]),
+    }).returning();
+    circuitIds.set(c.slug, row.id);
+    for (const [i, p] of c.stops.entries()) {
+      let pid = placeIds.get(p.slug);
+      if (!pid) {
+        [{ id: pid }] = await db.insert(places).values({
+          slug: p.slug, name: p.name, state: p.state, kind: p.kind, lat: p.lat, lng: p.lng, blurb: p.blurb, campTip: p.campTip ?? "",
+        }).returning({ id: places.id });
+        placeIds.set(p.slug, pid);
+      }
+      await db.insert(circuitStops).values({ circuitId: row.id, placeId: pid, sort: i, note: p.note ?? "" });
+    }
+  }
+
+  // Who has been where. Completing every stop of a followed circuit earns its badge.
+  async function travelled(userId: number, slug: string, stopSlugs: string[] | "all", daysAgo: number) {
+    const c = CIRCUITS.find((x) => x.slug === slug)!;
+    const list = stopSlugs === "all" ? c.stops.map((p) => p.slug) : stopSlugs;
+    const at = (i: number) => `${d(-daysAgo + Math.floor(i / 2))} 18:00:00+05:30`;
+    await db.insert(placeCheckins).values(list.map((p, i) => ({ userId, placeId: placeIds.get(p)!, createdAt: at(i) }))).onConflictDoNothing();
+    await db.insert(circuitFollows).values({
+      userId, circuitId: circuitIds.get(slug)!, startedAt: at(0),
+      completedAt: list.length === c.stops.length ? at(list.length - 1) : null,
+    });
+  }
+  await travelled(renters.ananya, "spiti-loop", ["manali", "atal-tunnel", "chandratal", "kunzum-la", "key", "langza", "dhankar", "tabo"], 60);
+  await travelled(renters.ananya, "konkan-coast", ["fontainhas", "palolem", "gokarna"], 72);
+  await travelled(renters.rohan, "rajasthan-heritage", ["amber-fort", "hawa-mahal", "pushkar", "mehrangarh", "jaisalmer-fort", "kuldhara", "sam-dunes"], 30);
+  await travelled(renters.meera, "kerala-backwaters", "all", 108);
+  await travelled(renters.rohan, "kerala-backwaters", ["fort-kochi", "munnar", "alleppey"], 14);
+  await db.insert(circuitFollows).values({ userId: renters.meera, circuitId: circuitIds.get("rajasthan-heritage")! });
+
+  const who = { ...renters, ...hosts } as Record<string, number>;
+  for (const [i, st] of SEED_STORIES.entries()) {
+    const [row] = await db.insert(stories).values({
+      authorId: who[st.author], title: st.title, excerpt: st.excerpt, body: st.body, videoIds: st.videoIds ?? [],
+      circuitId: st.circuit ? circuitIds.get(st.circuit)! : null, vanId: st.van !== undefined ? vanRows[st.van].id : null,
+      tripDays: st.tripDays, tripMonth: d(-st.tripAgo).slice(0, 7),
+      coverUrl: st.cover ? scene(`story${i + 1}`, st.cover.kind, THEMES[st.cover.theme]) : null,
+      createdAt: `${d(-st.daysAgo)} 20:30:00+05:30`,
+    }).returning();
+    const fans = Object.values(who).filter((u) => u !== who[st.author]).slice(0, st.cheers);
+    if (fans.length) await db.insert(storyCheers).values(fans.map((userId) => ({ storyId: row.id, userId })));
+  }
+
+  console.log(`Seeded ${CIRCUITS.length} circuits, ${placeIds.size} places, ${SEED_STORIES.length} stories.`);
+  console.log(`Seeded ${Object.keys(hosts).length + 1} hosts, ${Object.keys(renters).length} renters, ${vanRows.length} vans (today = ${today}).`);
   await pool.end();
 }
 
