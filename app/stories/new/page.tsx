@@ -18,7 +18,6 @@ export default async function NewStory({ searchParams }: { searchParams: Promise
         <p className="mt-2 max-w-2xl text-stone-600">Your route, your tips and your videos help someone else take their first campervan trip.</p>
       </div>
       <StoryForm
-        error={sp.error}
         circuits={circuits}
         vans={vans}
         initial={{ title: "", body: "", videos: "", circuitId, vanId, tripDays: null, tripMonth: null, coverUrl: null }}

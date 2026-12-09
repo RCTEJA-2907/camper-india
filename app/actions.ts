@@ -10,6 +10,7 @@ import { exists as storageExists, saveBuffer, uploadUrl } from "@/lib/storage";
 import { clearSession, requireUser, setSession, requireHost } from "@/lib/auth";
 import { landingFor } from "@/lib/auth/session";
 import { authConfig } from "@/lib/auth/config";
+import { flash } from "@/lib/flash";
 import { FACILITY_BY_KEY } from "@/lib/facilities";
 import { isSection } from "@/lib/sections";
 import { estimateTrip } from "@/lib/pricing";
@@ -37,11 +38,13 @@ export async function loginAs(fd: FormData) {
   const u = await db.query.users.findFirst({ where: eq(users.id, num(fd, "userId")) });
   if (!u) redirect("/login");
   await setSession(u.id);
+  await flash(`Signed in as ${u.name}`);
   redirect(await landingFor(u));
 }
 
 export async function logout() {
   await clearSession();
+  await flash("You're logged out", { kind: "info", detail: "See you on the road." });
   redirect("/");
 }
 
@@ -104,9 +107,10 @@ export async function createVan(fd: FormData) {
   // Photos first (the first one is the cover), then videos, then the YouTube/Instagram embed.
   const files: { kind: "image" | "video"; url: string; section?: string | null; caption?: string }[] = [];
   const ownSection = isSection(str(fd, "media_section")) ? str(fd, "media_section") : null;
+  let uploaded = 0;
   for (const f of fd.getAll("media")) {
     const saved = await saveUpload(f as File);
-    if (saved) files.push({ ...saved, section: saved.kind === "image" ? ownSection : null });
+    if (saved) { files.push({ ...saved, section: saved.kind === "image" ? ownSection : null }); uploaded++; }
   }
   // Frames the host kept from the AI builder (with section + caption), and the tour video they uploaded to it.
   // Both already sit in data/uploads; accept only names the builder produces.
@@ -127,8 +131,16 @@ export async function createVan(fd: FormData) {
   if (media.length) await db.insert(vanMedia).values(media);
 
   revalidatePath("/");
+  revalidatePath("/host");
   if (credited) revalidatePath("/builders");
-  redirect(`/vans/${van.id}?created=1`);
+  const skipped = fd.getAll("media").filter((f) => typeof f !== "string" && f.size > 0).length - uploaded;
+  await flash(forRent ? "Your van is live!" : "Your build is on your workshop page!", {
+    detail: (forRent ? "This is how renters see it." : "This is how visitors see it.")
+      + (skipped > 0 ? ` ${skipped} file${skipped > 1 ? "s" : ""} couldn't be added (use JPG, PNG, WebP, MP4 or MOV).` : ""),
+    href: `/host/vans/${van.id}/photos`,
+    cta: "Sort photos into sections",
+  });
+  redirect(`/vans/${van.id}`);
 }
 
 async function ownVan(vanId: number, hostId: number) {
@@ -160,7 +172,8 @@ export async function updatePhotos(fd: FormData) {
     }
   });
   revalidatePath(`/vans/${van.id}`);
-  redirect(`/host/vans/${van.id}/photos?saved=1`);
+  await flash(remove.size ? `Photos saved, ${remove.size} removed` : "Photos saved");
+  redirect(`/host/vans/${van.id}/photos`);
 }
 
 /** Upload more photos straight into one section. */
@@ -176,7 +189,10 @@ export async function addPhotos(fd: FormData) {
   }
   if (rows.length) await db.insert(vanMedia).values(rows);
   revalidatePath(`/vans/${van.id}`);
-  redirect(`/host/vans/${van.id}/photos?added=${rows.length}`);
+  const tried = fd.getAll("photos").filter((f) => typeof f !== "string" && f.size > 0).length;
+  if (!rows.length) await flash("No photos were added", { kind: "error", detail: "Use JPG, PNG, WebP or GIF photos, or MP4 / MOV videos." });
+  else await flash(`Added ${rows.length} photo${rows.length > 1 ? "s" : ""}`, tried > rows.length ? { detail: `${tried - rows.length} file${tried - rows.length > 1 ? "s were" : " was"} skipped: use JPG, PNG, WebP, GIF, MP4 or MOV.` } : {});
+  redirect(`/host/vans/${van.id}/photos`);
 }
 
 // ---------- host: availability ----------
@@ -208,14 +224,17 @@ export async function unblockDates(fd: FormData) {
   await db.delete(vanBlocks).where(and(eq(vanBlocks.id, num(fd, "blockId")), eq(vanBlocks.vanId, van.id)));
   revalidatePath(`/host/vans/${van.id}/calendar`);
   revalidatePath(`/vans/${van.id}`);
+  await flash("Dates unblocked", { detail: "Renters can book those days again." });
 }
 
 export async function updateBookingRules(fd: FormData) {
   const host = await requireHost();
   const van = await ownVan(num(fd, "vanId"), host.id);
-  await db.update(vans).set({ minDays: Math.max(1, Math.min(60, num(fd, "min_days") || 1)) }).where(eq(vans.id, van.id));
+  const minDays = Math.max(1, Math.min(60, num(fd, "min_days") || 1));
+  await db.update(vans).set({ minDays }).where(eq(vans.id, van.id));
   revalidatePath(`/host/vans/${van.id}/calendar`);
   revalidatePath(`/vans/${van.id}`);
+  await flash(`Minimum trip set to ${minDays} day${minDays > 1 ? "s" : ""}`);
 }
 
 // ---------- bookings ----------
@@ -247,7 +266,12 @@ export async function requestBooking(_: FormState, fd: FormData): Promise<FormSt
     await tx.insert(bookingEvents).values({ bookingId: b.id, actorId: renter.id, status: "requested", note: str(fd, "note") });
     return b.id;
   });
-  redirect(`/bookings/${id}?new=1`);
+  revalidatePath("/trips");
+  revalidatePath("/host");
+  revalidatePath("/host/bookings");
+  const host = await db.query.users.findFirst({ where: eq(users.id, van.hostId), columns: { name: true } });
+  await flash(`Request sent to ${host?.name ?? "the host"}`, { detail: "Nothing is charged yet. You'll see their answer on this page and in My trips." });
+  redirect(`/bookings/${id}`);
 }
 
 async function logEvent(tx: Tx, bookingId: number, actorId: number | null, status: BookingStatus, note = "") {
@@ -321,7 +345,14 @@ export async function updateBooking(_: FormState, fd: FormData): Promise<FormSta
   revalidatePath("/host/bookings");
   revalidatePath("/trips");
   revalidatePath(`/vans/${van.id}`);
-  return { ok: action === "review" ? "Thanks for the review!" : "Booking updated." };
+  const done: Record<BookingAction, string> = {
+    accept: "Booking accepted. The dates are now blocked for everyone else.",
+    decline: "Booking declined.",
+    cancel: "Booking cancelled.",
+    complete: "Trip marked as completed. The final total is below.",
+    review: "Thanks for the review!",
+  };
+  return { ok: done[action] ?? "Booking updated." };
 }
 
 class UserError extends Error {}
@@ -379,6 +410,7 @@ export async function sendMessage(fd: FormData) {
     });
   });
   revalidatePath(`/messages/${c.id}`);
+  if (offer) await flash(`Offer of ₹${offer.toLocaleString("en-IN")}/day sent`, { detail: "You'll see here when they accept or decline it." });
 }
 
 export async function respondToOffer(fd: FormData) {
@@ -399,4 +431,7 @@ export async function respondToOffer(fd: FormData) {
     });
   });
   revalidatePath(`/messages/${c.id}`);
+  await flash(accept ? "Offer accepted" : "Offer declined", accept
+    ? { detail: `₹${m.offerPricePerDay!.toLocaleString("en-IN")}/day now applies when this van is booked from its page.` }
+    : {});
 }

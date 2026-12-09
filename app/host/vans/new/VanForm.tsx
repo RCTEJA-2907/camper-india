@@ -11,6 +11,7 @@ import { AiBuilder } from "./AiBuilder";
 import { SECTIONS } from "@/lib/sections";
 import type { Confidence } from "@/lib/ai-listing";
 import { FacilityIcon } from "@/app/components/FacilityIcon";
+import { SubmitButton } from "@/app/components/forms";
 
 type Fields = {
   title: string; description: string; city: string; state: string; type: VanType;
@@ -37,7 +38,6 @@ export function VanForm({ aiMode, workshop, builders = [] }: { aiMode: "claude" 
   const [aiFields, setAiFields] = useState<Map<string, Confidence>>(new Map());
   const [aiFacilities, setAiFacilities] = useState<Set<string>>(new Set());
   const [suggestion, setSuggestion] = useState<PricingSuggestion | null>(null);
-  const [submitting, setSubmitting] = useState(false);
 
   const set = (k: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     setF((p) => ({ ...p, [k]: e.target.value }));
@@ -99,7 +99,7 @@ export function VanForm({ aiMode, workshop, builders = [] }: { aiMode: "claude" 
   };
 
   return (
-    <form action={createVan} onSubmit={() => setSubmitting(true)} className="space-y-6">
+    <form action={createVan} className="space-y-6">
       {/* 1. AI listing builder */}
       <AiBuilder mode={aiMode} onDraft={applyDraft} />
 
@@ -237,7 +237,7 @@ export function VanForm({ aiMode, workshop, builders = [] }: { aiMode: "claude" 
           <span>I&apos;ve checked the details the AI filled in, and they match {workshop ? "this build" : "my van"}. <span className="text-stone-500">{forRent ? "Renters book based on this listing." : "Customers ask for quotes based on it."}</span></span>
         </label>
       )}
-      <button disabled={submitting} className="btn w-full py-4 text-base">{submitting ? "Publishing…" : forRent ? "Publish listing" : "Add to my workshop page"}</button>
+      <SubmitButton className="btn w-full py-4 text-base" pendingText="Publishing… uploading your photos can take a minute">{forRent ? "Publish listing" : "Add to my workshop page"}</SubmitButton>
     </form>
   );
 }

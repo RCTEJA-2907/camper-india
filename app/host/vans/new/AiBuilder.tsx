@@ -5,6 +5,7 @@ import { Check, CircleAlert, Film, Link2, Loader2, MessageCircleQuestion, Plus, 
 import type { ListingDraft } from "@/lib/ai-listing";
 import { FACILITY_BY_KEY } from "@/lib/facilities";
 import { SECTIONS } from "@/lib/sections";
+import { toast } from "@/app/components/Toaster";
 
 type StepKey = "upload" | "video" | "frames" | "transcript" | "ai";
 type StepState = { state: "todo" | "busy" | "done"; message: string };
@@ -119,8 +120,10 @@ export function AiBuilder({ mode, onDraft }: { mode: "claude" | "demo"; onDraft:
       setPhotos(got.photoFrames);
       setTags(Object.fromEntries(got.frames.map((f) => [f.name, { section: f.section ?? "", caption: f.label ?? "" }])));
       onDraft(got);
+      toast({ text: "Your listing is filled in", detail: "Check the fields marked AI below, fix anything that's wrong, then publish." });
     } catch (e) {
       setError((e as Error).message);
+      toast({ kind: "error", text: "The AI couldn't build your listing", detail: (e as Error).message });
       setSteps((s) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v!.state === "busy" ? { ...v!, state: "todo" } : v!])));
     } finally {
       setBusy(false);

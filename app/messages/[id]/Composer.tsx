@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { IndianRupee, SendHorizontal, X } from "lucide-react";
 import { sendMessage } from "@/app/actions";
+import { SubmitButton } from "@/app/components/forms";
 
 export function Composer({ conversationId, listedPrice, isRenter }: { conversationId: number; listedPrice: number; isRenter: boolean }) {
   const ref = useRef<HTMLFormElement>(null);
@@ -38,9 +39,9 @@ export function Composer({ conversationId, listedPrice, isRenter }: { conversati
           {offerMode ? <><X className="h-4 w-4" /> Cancel offer</> : <><IndianRupee className="h-4 w-4" /> Make offer</>}
         </button>
         <input name="body" placeholder={offerMode ? "Add a note (optional)" : "Write a message…"} className="input rounded-full" autoComplete="off" />
-        <button aria-label="Send" className="bg-sunset grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-full text-white shadow-md transition hover:brightness-110 active:scale-95">
+        <SubmitButton aria-label="Send" pendingText="" className="bg-sunset grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-full text-white shadow-md transition hover:brightness-110 active:scale-95 disabled:opacity-70">
           <SendHorizontal className="h-5 w-5" />
-        </button>
+        </SubmitButton>
       </div>
     </form>
   );

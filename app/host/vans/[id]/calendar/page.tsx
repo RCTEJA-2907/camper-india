@@ -8,6 +8,7 @@ import { addDays, addMonths, fmtDate, todayIso } from "@/lib/dates";
 import { unblockDates, updateBookingRules } from "@/app/actions";
 import { HostCalendar } from "./HostCalendar";
 import { ArrowLeft, Ban, SlidersHorizontal } from "lucide-react";
+import { SubmitButton } from "@/app/components/forms";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,7 @@ export default async function VanCalendar({ params }: { params: Promise<{ id: st
             <label className="block"><span className="label">Minimum trip (days)</span>
               <span className="flex gap-2">
                 <input name="min_days" type="number" min={1} max={60} defaultValue={van.minDays} className="input w-28" />
-                <button className="btn-outline">Save</button>
+                <SubmitButton className="btn-outline" pendingText="">Save</SubmitButton>
               </span>
             </label>
           </form>
@@ -58,7 +59,7 @@ export default async function VanCalendar({ params }: { params: Promise<{ id: st
                   <form action={unblockDates}>
                     <input type="hidden" name="vanId" value={van.id} />
                     <input type="hidden" name="blockId" value={b.id} />
-                    <button className="cursor-pointer rounded-lg px-2 py-1 text-xs font-bold text-stone-500 hover:bg-rose-50 hover:text-rose-600">Remove</button>
+                    <SubmitButton className="cursor-pointer rounded-lg px-2 py-1 text-xs font-bold text-stone-500 hover:bg-rose-50 hover:text-rose-600" pendingText="Removing…">Remove</SubmitButton>
                   </form>
                 </li>
               ))}

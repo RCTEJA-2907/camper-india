@@ -9,6 +9,7 @@ import { AutoRefresh } from "./AutoRefresh";
 import { Composer } from "./Composer";
 import { Avatar } from "@/app/components/Avatar";
 import { ArrowLeft, Tag } from "lucide-react";
+import { SubmitButton } from "@/app/components/forms";
 
 export const dynamic = "force-dynamic";
 
@@ -80,9 +81,9 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
                             <form key={d} action={respondToOffer}>
                               <input type="hidden" name="messageId" value={m.id} />
                               <input type="hidden" name="decision" value={d} />
-                              <button className={d === "accept" ? "btn px-4 py-1.5" : "btn-outline px-4 py-1.5"}>
+                              <SubmitButton className={d === "accept" ? "btn px-4 py-1.5" : "btn-outline px-4 py-1.5"} pendingText={d === "accept" ? "Accepting…" : "Declining…"}>
                                 {d === "accept" ? "Accept" : "Decline"}
-                              </button>
+                              </SubmitButton>
                             </form>
                           ))}
                         </div>

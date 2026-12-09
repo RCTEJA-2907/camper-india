@@ -4,6 +4,7 @@ import { useActionState, useMemo, useState } from "react";
 import { estimateTrip, inr } from "@/lib/pricing";
 import { addDays, daysBetween, eachDay, fmtDate, monthStart } from "@/lib/dates";
 import type { CalendarRange } from "@/lib/types";
+import { useActionToast } from "@/app/components/forms";
 import { requestBooking } from "@/app/actions";
 import { Legend, MonthCalendar, MonthNav, MonthTitle, rangeOn } from "@/app/components/MonthCalendar";
 
@@ -23,6 +24,7 @@ interface Props {
 
 export function BookingWidget(p: Props) {
   const [state, action, pending] = useActionState(requestBooking, undefined);
+  useActionToast(state);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [km, setKm] = useState(900);

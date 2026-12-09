@@ -18,20 +18,18 @@ import { cityCoords, haversineKm } from "@/lib/places";
 import Link from "next/link";
 import { Avatar } from "@/app/components/Avatar";
 import { FacilityIcon } from "@/app/components/FacilityIcon";
-import { BadgeCheck, BedDouble, CalendarDays, Hammer, MessageSquareQuote, Route, Images, Cog, Fuel, Gauge, IndianRupee, MapPin, MessageCircle, ShieldCheck, Sparkles, Star } from "lucide-react";
+import { BadgeCheck, BedDouble, CalendarDays, Hammer, MessageSquareQuote, Route, Images, Cog, Fuel, Gauge, IndianRupee, MapPin, MessageCircle, ShieldCheck, Star } from "lucide-react";
+import { SubmitButton } from "@/app/components/forms";
 
 export const dynamic = "force-dynamic";
 
 export default async function VanPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const data = await getVan(Number((await params).id));
   if (!data) notFound();
-  const sp = await searchParams;
   const { van, hostName, builder, media, reviews, rating } = data;
   const user = await currentUser();
   const isRenter = user?.role === "renter";
@@ -85,12 +83,6 @@ export default async function VanPage({
 
   return (
     <div className="space-y-10">
-      {sp.created && (
-        <p className="flex items-center gap-2 rounded-2xl bg-forest-50 px-5 py-4 text-sm font-semibold text-forest-800 ring-1 ring-forest-100">
-          <Sparkles className="h-4 w-4" /> {van.forRent ? "Your van is live. This is how renters see it." : "Your build is live on your workshop page. This is how visitors see it."}
-        </p>
-      )}
-
       <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="max-w-3xl text-3xl leading-tight font-extrabold sm:text-5xl">{van.title}</h1>
@@ -235,7 +227,7 @@ export default async function VanPage({
               {isRenter ? (
                 <form action={startConversation}>
                   <input type="hidden" name="vanId" value={van.id} />
-                  <button className="btn"><MessageCircle className="h-4 w-4" /> Message host</button>
+                  <SubmitButton pendingText="Opening chat…"><MessageCircle className="h-4 w-4" /> Message host</SubmitButton>
                 </form>
               ) : !user ? (
                 <a href="/login" className="btn">Log in to message</a>

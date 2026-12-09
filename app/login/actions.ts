@@ -9,6 +9,7 @@ import { getPendingSignup, setPendingSignup, setSession } from "@/lib/auth/sessi
 import { signInWithGoogle } from "@/lib/auth/signin";
 import { landingFor } from "@/lib/auth/session";
 import { googleMode, phoneVerificationRequired } from "@/lib/auth/config";
+import { flash } from "@/lib/flash";
 
 const { users } = schema;
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -32,6 +33,7 @@ export async function verifyLoginCode(prev: CodeState, fd: FormData): Promise<Co
   const user = await db.query.users.findFirst({ where: eq(users.phone, phone) });
   if (user) {
     await setSession(user.id);
+    await flash(`Welcome back, ${user.name.split(" ")[0]}`);
     redirect(await landingFor(user));
   }
   await setPendingSignup({ via: "whatsapp", phone });
@@ -60,6 +62,7 @@ export async function verifySignupPhone(prev: CodeState, fd: FormData): Promise<
         .where(eq(users.id, existing.id));
     }
     await setSession(existing.id);
+    await flash(`Welcome back, ${existing.name.split(" ")[0]}`, pending.googleSub ? { detail: "Your Google account is now linked, so you can sign in with either." } : {});
     redirect(await landingFor(existing));
   }
   await setPendingSignup({ ...pending, phone });
@@ -115,6 +118,9 @@ export async function completeSignup(_prev: SignupState, fd: FormData): Promise<
     .returning();
   if (!u) return { error: "An account with this phone number or email already exists. Log in instead." };
   await setSession(u.id);
+  await flash(`Welcome to Camper India, ${u.name.split(" ")[0]}!`, {
+    detail: u.role === "builder" ? "Next, set up your workshop page." : u.role === "host" ? "List your first van whenever you're ready." : "Find a van for your next road trip.",
+  });
   redirect(await landingFor(u));
 }
 

@@ -3,6 +3,7 @@ import { FlaskConical } from "lucide-react";
 import { googleMode } from "@/lib/auth/config";
 import { googleMockSignIn } from "../actions";
 import { GoogleIcon } from "../BrandIcons";
+import { SubmitButton } from "@/app/components/forms";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default function GoogleMock() {
       <form action={googleMockSignIn} className="space-y-3">
         <label className="block"><span className="label">Name</span><input name="name" defaultValue="Kabir Shah" className="input" /></label>
         <label className="block"><span className="label">Google email</span><input name="email" type="email" required defaultValue="kabir@gmail.com" className="input" /></label>
-        <button className="btn w-full py-3">Continue as this Google user</button>
+        <SubmitButton className="btn w-full py-3" pendingText="Signing in…">Continue as this Google user</SubmitButton>
       </form>
       <p className="text-xs text-stone-500">Use a demo account&apos;s email (e.g. arjun@example.com) to see an existing account get linked.</p>
     </div>

@@ -7,6 +7,7 @@ import { db, schema } from "@/lib/db";
 import { getQuoteFor } from "@/lib/builder-queries";
 import { SERVICE_LABEL, TIMELINE_LABEL, VEHICLE_LABEL, lakh } from "@/lib/builders";
 import { formatPhone } from "@/lib/phone";
+import { SubmitButton } from "@/app/components/forms";
 import { respondToQuote, sendQuoteMessage } from "@/app/builder-actions";
 import { Avatar } from "@/app/components/Avatar";
 import { QuoteStatus } from "@/app/components/QuoteStatus";
@@ -17,12 +18,11 @@ export const metadata = { title: "Quote · Camper India" };
 const time = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-export default async function QuoteThread({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ sent?: string }> }) {
+export default async function QuoteThread({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser(undefined, `/quotes/${id}`);
   const q = await getQuoteFor(Number(id), user.id);
   if (!q) notFound();
-  const { sent } = await searchParams;
   const r = q.quote;
   const isBuilder = q.builderOwnerId === user.id;
 
@@ -42,13 +42,6 @@ export default async function QuoteThread({ params, searchParams }: { params: Pr
       <Link href={isBuilder ? "/workshop" : "/quotes"} className="inline-flex items-center gap-1 text-sm font-semibold text-stone-500 hover:text-stone-900">
         <ArrowLeft className="h-4 w-4" /> {isBuilder ? "Builder dashboard" : "Your quotes"}
       </Link>
-
-      {sent && (
-        <div className="flex items-start gap-3 rounded-2xl bg-forest-50 p-4 ring-1 ring-forest-100">
-          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-forest-600" />
-          <p className="text-sm text-forest-800"><b>Request sent to {q.builderName}.</b> They&apos;ll reply here with questions or a price. Ask a couple more builders to compare.</p>
-        </div>
-      )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         {/* Conversation */}
@@ -83,7 +76,7 @@ export default async function QuoteThread({ params, searchParams }: { params: Pr
                             <form key={d} action={respondToQuote}>
                               <input type="hidden" name="quoteId" value={r.id} />
                               <input type="hidden" name="decision" value={d} />
-                              <button className={d === "accept" ? "btn px-4 py-1.5" : "btn-outline px-4 py-1.5"}>{d === "accept" ? "Accept quote" : "Decline"}</button>
+                              <SubmitButton className={d === "accept" ? "btn px-4 py-1.5" : "btn-outline px-4 py-1.5"} pendingText={d === "accept" ? "Accepting…" : "Declining…"}>{d === "accept" ? "Accept quote" : "Decline"}</SubmitButton>
                             </form>
                           ))}
                         </div>
@@ -118,7 +111,7 @@ export default async function QuoteThread({ params, searchParams }: { params: Pr
             )}
             <div className="flex items-end gap-2">
               <textarea name="body" rows={2} placeholder={isBuilder ? "What's included, what you need to know, next steps…" : `Message ${q.builderName}…`} className="input flex-1 resize-none" />
-              <button className="btn h-11 w-11 shrink-0 px-0" aria-label="Send"><Send className="h-4 w-4" /></button>
+              <SubmitButton className="btn h-11 w-11 shrink-0 px-0" aria-label="Send" pendingText=""><Send className="h-4 w-4" /></SubmitButton>
             </div>
           </form>
         </section>
@@ -175,9 +168,9 @@ export default async function QuoteThread({ params, searchParams }: { params: Pr
             <form action={respondToQuote}>
               <input type="hidden" name="quoteId" value={r.id} />
               <input type="hidden" name="decision" value="close" />
-              <button className="inline-flex cursor-pointer items-center gap-1 text-sm font-semibold text-stone-500 hover:text-rose-600">
+              <SubmitButton className="inline-flex cursor-pointer items-center gap-1 text-sm font-semibold text-stone-500 hover:text-rose-600" pendingText="Closing…">
                 <X className="h-4 w-4" /> {isBuilder ? "Can't take this build on" : "Close this request"}
-              </button>
+              </SubmitButton>
             </form>
           )}
         </aside>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Clapperboard, ImagePlus, Send } from "lucide-react";
 import { saveStory } from "@/app/community-actions";
+import { ActionForm, FormError, SubmitButton } from "@/app/components/forms";
 import { youtubeId, youtubeThumb } from "@/lib/youtube";
 
 export interface StoryFormValues {
@@ -17,20 +18,12 @@ export interface StoryFormValues {
   coverUrl: string | null;
 }
 
-const ERRORS: Record<string, string> = {
-  short: "Give your story a title and at least a couple of sentences.",
-  video: "One of the video links isn't a YouTube link we can embed. Use youtube.com/watch?v=… or youtu.be/… links.",
-  circuit: "That circuit doesn't exist any more.",
-  van: "That van doesn't exist any more.",
-};
-
 export function StoryForm({
-  initial, circuits, vans, error,
+  initial, circuits, vans,
 }: {
   initial: StoryFormValues;
   circuits: { id: number; title: string }[];
   vans: { id: number; title: string; mine: boolean }[];
-  error?: string;
 }) {
   const [videos, setVideos] = useState(initial.videos);
   const [cover, setCover] = useState<string | null>(initial.coverUrl);
@@ -39,10 +32,9 @@ export function StoryForm({
   const otherVans = vans.filter((v) => !v.mine);
 
   return (
-    <form action={saveStory} className="grid gap-8 lg:grid-cols-[1fr_340px]">
+    <ActionForm action={saveStory} className="grid gap-8 lg:grid-cols-[1fr_340px]">
       {initial.storyId && <input type="hidden" name="storyId" value={initial.storyId} />}
       <div className="space-y-5">
-        {error && ERRORS[error] && <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 ring-1 ring-rose-200">{ERRORS[error]}</p>}
         <label className="block">
           <span className="label">Title</span>
           <input name="title" required minLength={4} maxLength={120} defaultValue={initial.title} placeholder="Five days in Spiti with a diesel heater" className="input !py-3 font-display !text-xl font-bold" />
@@ -121,8 +113,9 @@ export function StoryForm({
             </label>
           </div>
         </div>
-        <button className="btn w-full !py-3"><Send className="h-4 w-4" /> {initial.storyId ? "Save changes" : "Publish story"}</button>
+        <FormError />
+        <SubmitButton className="btn w-full !py-3" pendingText={initial.storyId ? "Saving…" : "Publishing…"}><Send className="h-4 w-4" /> {initial.storyId ? "Save changes" : "Publish story"}</SubmitButton>
       </aside>
-    </form>
+    </ActionForm>
   );
 }

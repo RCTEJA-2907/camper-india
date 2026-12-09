@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { updateBooking } from "@/app/actions";
+import { SubmitButton, useActionToast } from "@/app/components/forms";
 import type { BookingAction } from "@/lib/bookings";
 import { estimateTrip, inr, type Rates } from "@/lib/pricing";
 
@@ -15,7 +16,8 @@ interface Props {
 }
 
 export function BookingActions({ bookingId, actions, isHost, rates, days, estKm }: Props) {
-  const [state, run, pending] = useActionState(updateBooking, undefined);
+  const [state, run] = useActionState(updateBooking, undefined);
+  useActionToast(state);
   const [open, setOpen] = useState<BookingAction | null>(null);
   const [km, setKm] = useState(estKm);
   // Hide a form once its action no longer applies (e.g. right after it succeeded).
@@ -37,7 +39,7 @@ export function BookingActions({ bookingId, actions, isHost, rates, days, estKm 
 
       <div className="flex flex-wrap gap-2">
         {actions.includes("accept") && (
-          <form action={run}>{hidden("accept")}<button className="btn" disabled={pending}>Accept booking</button></form>
+          <form action={run}>{hidden("accept")}<SubmitButton pendingText="Accepting…">Accept booking</SubmitButton></form>
         )}
         {actions.includes("decline") && <button type="button" className="btn-outline" onClick={() => setOpen("decline")}>Decline</button>}
         {actions.includes("complete") && <button type="button" className="btn" onClick={() => setOpen("complete")}>Van is back: close trip</button>}
@@ -48,7 +50,7 @@ export function BookingActions({ bookingId, actions, isHost, rates, days, estKm 
         <form action={run} className="space-y-3 rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-200">
           {hidden(shown)}
           <textarea name="note" rows={2} className="input" placeholder={shown === "decline" ? "Optional: tell the renter why" : "Reason for cancelling"} />
-          <button className="btn-dark" disabled={pending}>{shown === "decline" ? "Decline request" : "Yes, cancel it"}</button>
+          <SubmitButton className="btn-dark" pendingText={shown === "decline" ? "Declining…" : "Cancelling…"}>{shown === "decline" ? "Decline request" : "Yes, cancel it"}</SubmitButton>
         </form>
       ) : null}
 
@@ -60,7 +62,7 @@ export function BookingActions({ bookingId, actions, isHost, rates, days, estKm 
           </label>
           <p className="text-sm">Final bill: <b>{inr(estimateTrip(rates, days, km).total)}</b></p>
           <input name="note" className="input" placeholder="Optional note (fuel level, damage, etc.)" />
-          <button className="btn" disabled={pending}>Close trip</button>
+          <SubmitButton pendingText="Closing trip…">Close trip</SubmitButton>
         </form>
       )}
 
@@ -72,7 +74,7 @@ export function BookingActions({ bookingId, actions, isHost, rates, days, estKm 
             {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{"★".repeat(n)}</option>)}
           </select>
           <textarea name="note" rows={3} className="input" placeholder="What did you love? Anything the next traveller should know?" />
-          <button className="btn" disabled={pending}>Post review</button>
+          <SubmitButton pendingText="Posting…">Post review</SubmitButton>
         </form>
       )}
     </div>

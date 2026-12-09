@@ -9,7 +9,8 @@ import { estimateTrip, inr } from "@/lib/pricing";
 import { StatusBadge } from "@/app/components/StatusBadge";
 import { openBookingChat } from "@/app/actions";
 import { BookingActions } from "./BookingActions";
-import { ArrowLeft, CalendarArrowDown, CalendarArrowUp, MapPin, MessageCircle, PartyPopper, PenLine, Receipt, Sun, Users } from "lucide-react";
+import { ArrowLeft, CalendarArrowDown, CalendarArrowUp, MapPin, MessageCircle, PenLine, Receipt, Sun, Users } from "lucide-react";
+import { SubmitButton } from "@/app/components/forms";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ const EVENT_TEXT: Record<string, string> = {
   completed: "Trip completed",
 };
 
-export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
+export default async function BookingPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const [row] = await db
     .select({
@@ -52,15 +53,9 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   const quote = estimateTrip(b, days, b.estKm);
   const final = b.actualKm !== null ? estimateTrip(b, days, b.actualKm) : null;
   const actions = allowedActions(b, { userId: user.id, hostId: van.hostId, reviewed: row.reviewed });
-  const { new: isNew } = await searchParams;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      {isNew && (
-        <p className="flex items-center gap-2 rounded-2xl bg-forest-50 px-5 py-4 text-sm font-semibold text-forest-800 ring-1 ring-forest-100">
-          <PartyPopper className="h-4 w-4" /> Request sent to {row.hostName}. You&apos;ll see their answer here.
-        </p>
-      )}
       <Link href={isHost ? "/host/bookings" : "/trips"} className="inline-flex items-center gap-1 text-sm font-semibold text-stone-500 hover:text-stone-900">
         <ArrowLeft className="h-4 w-4" /> {isHost ? "All bookings" : "My trips"}
       </Link>
@@ -84,9 +79,9 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
           </div>
           <form action={openBookingChat}>
             <input type="hidden" name="bookingId" value={b.id} />
-            <button className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-ink-900 transition hover:bg-white/90">
+            <SubmitButton pendingText="Opening chat…" className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-ink-900 transition hover:bg-white/90">
               <MessageCircle className="h-4 w-4" /> Message {isHost ? row.renterName : row.hostName}
-            </button>
+            </SubmitButton>
           </form>
         </div>
       </section>

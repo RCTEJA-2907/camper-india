@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { BellRing, CalendarCheck, CalendarDays, CheckCircle2, Eye, Images, Inbox, MessageSquareQuote, PencilLine, Plus, Send, Sparkles } from "lucide-react";
+import { BellRing, CalendarCheck, CalendarDays, Eye, Images, Inbox, MessageSquareQuote, PencilLine, Plus, Send, Sparkles } from "lucide-react";
 import { listVans } from "@/lib/queries";
 import { BuildVanCard } from "../components/BuildVanCard";
 import { requireUser } from "@/lib/auth";
@@ -11,11 +11,10 @@ import { QuoteList } from "../quotes/QuoteList";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your workshop · Camper India" };
 
-export default async function Workshop({ searchParams }: { searchParams: Promise<{ welcome?: string; saved?: string }> }) {
+export default async function Workshop() {
   const user = await requireUser(undefined, "/workshop");
   const b = await builderOf(user.id);
   if (!b) redirect("/builders/join");
-  const sp = await searchParams;
   const [quotes, media, vans] = await Promise.all([listQuotes({ builderId: b.id }), builderMediaOf(b.id), listVans({ builderId: b.id })]);
   const ownVans = vans.filter((v) => v.hostId === user.id);
   const waiting = quotes.filter((r) => r.quote.status === "new");
@@ -37,16 +36,6 @@ export default async function Workshop({ searchParams }: { searchParams: Promise
 
   return (
     <div className="space-y-10">
-      {(sp.welcome || sp.saved) && (
-        <div className="flex items-start gap-3 rounded-2xl bg-forest-50 p-4 ring-1 ring-forest-100">
-          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-forest-600" />
-          <div className="text-sm">
-            <p className="font-bold text-forest-800">{sp.welcome ? "Your workshop is live on Camper India!" : "Profile saved."}</p>
-            {sp.welcome && <p className="text-forest-800/80">Share <b>{publicUrl}</b> on Instagram and WhatsApp so people can request quotes.</p>}
-          </div>
-        </div>
-      )}
-
       <section className="bg-night relative overflow-hidden rounded-3xl px-6 py-8 text-white sm:px-10 sm:py-10">
         <svg viewBox="200 0 400 200" className="absolute right-0 bottom-0 h-full opacity-40" aria-hidden>
           <circle cx="470" cy="120" r="46" fill="#ff8a2b" />
