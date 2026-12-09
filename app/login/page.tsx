@@ -95,7 +95,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
                       <span className="block truncate text-sm font-bold">{u.name}</span>
                       <span className="block text-xs text-stone-500">{u.city}</span>
                     </span>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold capitalize ${u.role === "host" ? "bg-forest-50 text-forest-700" : "bg-brand-50 text-brand-700"}`}>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold capitalize ${u.role === "host" ? "bg-forest-50 text-forest-700" : u.role === "builder" ? "bg-violet-50 text-violet-700" : "bg-brand-50 text-brand-700"}`}>
                       {u.role}
                     </span>
                   </button>

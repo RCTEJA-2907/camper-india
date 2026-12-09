@@ -1,0 +1,160 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft, BadgeCheck, CalendarClock, Check, Clock, Globe, Hammer, AtSign, MapPin, MessageSquareQuote, PencilLine, Truck, Wrench } from "lucide-react";
+import { currentUser } from "@/lib/auth";
+import { getBuilderBySlug } from "@/lib/builder-queries";
+import { SERVICE_LABEL, VEHICLE_LABEL, priceRange } from "@/lib/builders";
+import { YouTube } from "@/app/components/YouTube";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const b = await getBuilderBySlug((await params).slug);
+  return b ? { title: `${b.name}, campervan builder in ${b.city} · Camper India`, description: b.tagline || b.about.slice(0, 150) } : {};
+}
+
+export default async function BuilderPage({ params }: { params: Promise<{ slug: string }> }) {
+  const b = await getBuilderBySlug((await params).slug);
+  if (!b) notFound();
+  const user = await currentUser();
+  const own = user?.id === b.ownerId;
+  const price = priceRange(b.priceFrom, b.priceTo);
+  const photos = b.coverUrl ? [{ id: 0, url: b.coverUrl, caption: "" }, ...b.media] : b.media;
+  const [hero, ...more] = photos;
+  const years = b.since ? new Date().getFullYear() - b.since : null;
+
+  return (
+    <div className="space-y-8">
+      <Link href="/builders" className="inline-flex items-center gap-1 text-sm font-semibold text-stone-500 hover:text-stone-900">
+        <ArrowLeft className="h-4 w-4" /> All builders
+      </Link>
+
+      {/* Gallery */}
+      {hero ? (
+        <div className="grid gap-2 overflow-hidden rounded-3xl sm:h-[440px] sm:grid-cols-4 sm:grid-rows-2">
+          <img src={hero.url} alt={hero.caption || b.name} className="aspect-[4/3] h-full w-full object-cover sm:col-span-2 sm:row-span-2 sm:aspect-auto" />
+          {more.slice(0, 4).map((m) => (
+            <figure key={m.id} className="relative hidden sm:block">
+              <img src={m.url} alt={m.caption} className="h-full w-full object-cover" />
+              {m.caption && <figcaption className="absolute bottom-2 left-2 rounded-full bg-black/50 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur">{m.caption}</figcaption>}
+            </figure>
+          ))}
+        </div>
+      ) : (
+        <div className="bg-night grid h-48 place-items-center rounded-3xl"><Hammer className="h-14 w-14 text-white/30" /></div>
+      )}
+
+      <div className="grid gap-10 lg:grid-cols-[1fr_380px]">
+        <div className="space-y-10">
+          <header className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="eyebrow">Campervan builder</p>
+              {b.verified && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-forest-50 px-2.5 py-0.5 text-xs font-bold text-forest-700 ring-1 ring-forest-100">
+                  <BadgeCheck className="h-3.5 w-3.5" /> Verified by Camper India
+                </span>
+              )}
+            </div>
+            <h1 className="text-4xl font-extrabold sm:text-5xl">{b.name}</h1>
+            {b.tagline && <p className="text-lg text-stone-600">{b.tagline}</p>}
+            <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-stone-600">
+              <span className="inline-flex items-center gap-1.5"><MapPin className="h-4 w-4 text-brand-500" /> {b.city}{b.state ? `, ${b.state}` : ""}</span>
+              {years !== null && years > 0 && <span className="inline-flex items-center gap-1.5"><CalendarClock className="h-4 w-4 text-brand-500" /> Building since {b.since}</span>}
+              {b.buildsDone && <span className="inline-flex items-center gap-1.5"><Truck className="h-4 w-4 text-brand-500" /> {b.buildsDone}+ vans built</span>}
+            </p>
+            {(b.website || b.instagram) && (
+              <p className="flex flex-wrap gap-2 pt-1">
+                {b.instagram && (
+                  <a href={`https://instagram.com/${b.instagram}`} target="_blank" rel="noopener noreferrer nofollow" className="chip"><AtSign className="h-4 w-4" /> @{b.instagram}</a>
+                )}
+                {b.website && (
+                  <a href={b.website} target="_blank" rel="noopener noreferrer nofollow" className="chip"><Globe className="h-4 w-4" /> {new URL(b.website).hostname.replace(/^www\./, "")}</a>
+                )}
+              </p>
+            )}
+          </header>
+
+          {b.about && (
+            <section className="space-y-3">
+              <h2 className="section-title">About the workshop</h2>
+              <div className="space-y-3 text-stone-700">
+                {b.about.split(/\n\s*\n/).map((p, i) => <p key={i} className="whitespace-pre-line">{p}</p>)}
+              </div>
+            </section>
+          )}
+
+          <section className="grid gap-6 sm:grid-cols-2">
+            <div className="space-y-3">
+              <h2 className="section-title flex items-center gap-2"><Wrench className="h-5 w-5 text-brand-500" /> What they build</h2>
+              <ul className="space-y-2">
+                {b.services.map((s) => (
+                  <li key={s} className="flex items-center gap-2 text-stone-700"><Check className="h-4 w-4 shrink-0 text-forest-600" /> {SERVICE_LABEL[s] ?? s}</li>
+                ))}
+              </ul>
+            </div>
+            {b.baseVehicles.length > 0 && (
+              <div className="space-y-3">
+                <h2 className="section-title flex items-center gap-2"><Truck className="h-5 w-5 text-brand-500" /> Vehicles they work on</h2>
+                <ul className="space-y-2">
+                  {b.baseVehicles.map((v) => (
+                    <li key={v} className="flex items-center gap-2 text-stone-700"><Check className="h-4 w-4 shrink-0 text-forest-600" /> {VEHICLE_LABEL[v] ?? v}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+
+          {b.videoIds.length > 0 && (
+            <section className="space-y-4">
+              <h2 className="section-title">Build tours</h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {b.videoIds.map((id) => <YouTube key={id} id={id} title={`${b.name} build tour`} />)}
+              </div>
+            </section>
+          )}
+
+          {photos.length > 1 && (
+            <section className="space-y-4">
+              <h2 className="section-title">Their builds <span className="font-sans text-base font-medium text-stone-400">{photos.length} photos</span></h2>
+              <div className="columns-2 gap-3 sm:columns-3 [&>*]:mb-3">
+                {photos.map((m) => (
+                  <figure key={m.id} className="break-inside-avoid overflow-hidden rounded-2xl bg-white ring-1 ring-stone-900/[0.06]">
+                    <img src={m.url} alt={m.caption} loading="lazy" className="w-full" />
+                    {m.caption && <figcaption className="px-3 py-2 text-xs font-medium text-stone-600">{m.caption}</figcaption>}
+                  </figure>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Quote card */}
+        <aside className="lg:sticky lg:top-24 lg:self-start">
+          <div className="card space-y-5">
+            <div>
+              <p className="label">Typical full build</p>
+              <p className="font-display text-3xl font-extrabold">{price ?? "Ask for a quote"}</p>
+              {b.leadWeeks && <p className="mt-1 flex items-center gap-1.5 text-sm text-stone-500"><Clock className="h-4 w-4" /> About {b.leadWeeks} weeks from go-ahead</p>}
+            </div>
+            {own ? (
+              <div className="space-y-2">
+                <Link href="/workshop/profile" className="btn w-full py-3"><PencilLine className="h-4 w-4" /> Edit your profile</Link>
+                <Link href="/workshop" className="btn-outline w-full">Quote requests</Link>
+              </div>
+            ) : (
+              <Link href={`/builders/${b.slug}/quote`} className="btn w-full py-3"><MessageSquareQuote className="h-5 w-5" /> Get a free quote</Link>
+            )}
+            <ul className="space-y-2 border-t border-stone-100 pt-4 text-sm text-stone-600">
+              <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-forest-600" /> Free, no obligation</li>
+              <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-forest-600" /> Chat with {b.name} on Camper India</li>
+              <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-forest-600" /> Their number is shared once you accept a quote</li>
+              {b.stats.requests > 2 && (
+                <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-forest-600" /> Replied to {b.stats.replied} of {b.stats.requests} requests</li>
+              )}
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

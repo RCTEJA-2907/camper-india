@@ -8,6 +8,7 @@ import { and, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/lib/db";
 import { exists as storageExists, saveBuffer, uploadUrl } from "@/lib/storage";
 import { clearSession, requireUser, setSession } from "@/lib/auth";
+import { landingFor } from "@/lib/auth/session";
 import { authConfig } from "@/lib/auth/config";
 import { FACILITY_BY_KEY } from "@/lib/facilities";
 import { isSection } from "@/lib/sections";
@@ -36,7 +37,7 @@ export async function loginAs(fd: FormData) {
   const u = await db.query.users.findFirst({ where: eq(users.id, num(fd, "userId")) });
   if (!u) redirect("/login");
   await setSession(u.id);
-  redirect(u.role === "host" ? "/host" : "/");
+  redirect(await landingFor(u));
 }
 
 export async function logout() {

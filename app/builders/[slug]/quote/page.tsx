@@ -1,0 +1,137 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { ArrowLeft, MapPin, Send } from "lucide-react";
+import { requireUser } from "@/lib/auth";
+import { getBuilderBySlug } from "@/lib/builder-queries";
+import { BASE_VEHICLES, BUDGETS, BUILDER_SERVICES, TIMELINES, lakh, priceRange } from "@/lib/builders";
+import { formatPhone } from "@/lib/phone";
+import { requestQuote } from "@/app/builder-actions";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Get a quote · Camper India" };
+
+const ERRORS: Record<string, string> = {
+  vehicle: "Pick the vehicle you want built on.",
+  details: "Tell the builder a bit more about your plan (a couple of sentences).",
+  phone: "That mobile number doesn't look right. Try 98765 43210.",
+};
+
+export default async function QuotePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string }> }) {
+  const { slug } = await params;
+  const user = await requireUser(undefined, `/builders/${slug}/quote`);
+  const b = await getBuilderBySlug(slug);
+  if (!b) notFound();
+  if (b.ownerId === user.id) redirect(`/builders/${slug}`);
+  const { error } = await searchParams;
+  const cover = b.coverUrl ?? b.media[0]?.url;
+  const phone = user.phone ?? user.unverifiedPhone;
+  const price = priceRange(b.priceFrom, b.priceTo);
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <Link href={`/builders/${b.slug}`} className="inline-flex items-center gap-1 text-sm font-semibold text-stone-500 hover:text-stone-900">
+        <ArrowLeft className="h-4 w-4" /> Back to {b.name}
+      </Link>
+
+      <div className="flex items-center gap-4">
+        {cover && <img src={cover} alt="" className="h-20 w-24 shrink-0 rounded-2xl object-cover shadow-sm" />}
+        <div>
+          <p className="eyebrow">Free quote</p>
+          <h1 className="mt-1 text-3xl font-extrabold sm:text-4xl">Your van, by {b.name}</h1>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-stone-500">
+            <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" /> {b.city}</span>
+            {price && <span>Typical builds {price}</span>}
+          </p>
+        </div>
+      </div>
+
+      <form action={requestQuote} className="card space-y-7">
+        <input type="hidden" name="slug" value={b.slug} />
+
+        <fieldset className="space-y-3">
+          <legend className="font-display text-lg font-bold">What should they build on?</legend>
+          <select name="base_vehicle" required defaultValue="" className="input">
+            <option value="" disabled>Choose a base vehicle</option>
+            {BASE_VEHICLES.map((v) => (
+              <option key={v.key} value={v.key}>{v.label}{b.baseVehicles.includes(v.key) ? " ✓" : ""}</option>
+            ))}
+          </select>
+          <div className="grid grid-cols-2 gap-3">
+            {([["yes", "I already have it"], ["no", "I need help buying one"]] as const).map(([v, t], i) => (
+              <label key={v} className="cursor-pointer rounded-2xl p-3 text-sm font-semibold ring-1 ring-stone-200 transition hover:ring-stone-400 has-[:checked]:bg-brand-50 has-[:checked]:ring-2 has-[:checked]:ring-brand-500">
+                <input type="radio" name="owns_vehicle" value={v} defaultChecked={i === 0} className="sr-only" /> {t}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="space-y-3">
+          <legend className="font-display text-lg font-bold">What do you need?</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {BUILDER_SERVICES.map((s) => (
+              <label key={s.key} className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm ring-1 ring-stone-200 transition hover:ring-stone-400 has-[:checked]:bg-brand-50 has-[:checked]:ring-brand-400">
+                <input type="checkbox" name="services" value={s.key} defaultChecked={s.key === "full_build" && b.services.includes("full_build")} className="h-4 w-4 accent-brand-600" />
+                <span className={b.services.includes(s.key) ? "font-semibold" : "text-stone-500"}>{s.label}</span>
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-stone-500">In bold: what {b.name} usually does.</p>
+        </fieldset>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <label className="block">
+            <span className="label">Sleeps</span>
+            <select name="sleeps" defaultValue="2" className="input">
+              {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} {n === 1 ? "person" : "people"}</option>)}
+            </select>
+          </label>
+          <label className="block">
+            <span className="label">Budget up to</span>
+            <select name="budget" defaultValue="" className="input">
+              <option value="">Not sure yet</option>
+              {BUDGETS.map((n) => <option key={n} value={n}>{lakh(n)}</option>)}
+            </select>
+          </label>
+          <label className="block">
+            <span className="label">Your city</span>
+            <input name="city" defaultValue={user.city ?? ""} placeholder="e.g. Pune" className="input" />
+          </label>
+        </div>
+
+        <fieldset className="space-y-2">
+          <legend className="label">When do you want it?</legend>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {TIMELINES.map((t) => (
+              <label key={t.key} className="cursor-pointer rounded-xl p-3 text-center text-sm font-semibold ring-1 ring-stone-200 transition hover:ring-stone-400 has-[:checked]:bg-brand-50 has-[:checked]:ring-2 has-[:checked]:ring-brand-500">
+                <input type="radio" name="timeline" value={t.key} defaultChecked={t.key === "3m"} className="sr-only" /> {t.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <label className="block">
+          <span className="label">Tell them about your dream van</span>
+          <textarea
+            name="details"
+            required
+            minLength={20}
+            rows={6}
+            className="input"
+            placeholder="Two of us plus a dog, mostly Himalayan trips in winter. We'd like a fixed bed, a small kitchen with a fridge, a diesel heater and enough solar to work remotely for a week."
+          />
+        </label>
+
+        <label className="block">
+          <span className="label">Mobile number for the builder</span>
+          <input name="phone" type="tel" inputMode="tel" defaultValue={phone ? formatPhone(phone) : ""} placeholder="98765 43210" className="input" />
+          <span className="mt-1 block text-xs text-stone-500">Shared only with {b.name}, so they can call you about the quote.</span>
+        </label>
+
+        {error && ERRORS[error] && <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 ring-1 ring-rose-100">{ERRORS[error]}</p>}
+
+        <button className="btn w-full py-3.5 text-base"><Send className="h-5 w-5" /> Send quote request</button>
+        <p className="text-center text-xs text-stone-500">Free and no obligation. You&apos;ll chat with {b.name} on Camper India.</p>
+      </form>
+    </div>
+  );
+}

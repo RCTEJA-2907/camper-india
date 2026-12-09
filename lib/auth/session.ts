@@ -11,6 +11,7 @@ import { sign, unsign } from "./signed";
 const COOKIE = "camper_session";
 const SESSION_DAYS = 30;
 const PENDING_COOKIE = "camper_signup";
+export const NEXT_COOKIE = "camper_next";
 
 const hash = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
 const cookieOpts = (maxAge: number) => ({ httpOnly: true, secure: isProd, sameSite: "lax" as const, path: "/", maxAge });
@@ -27,9 +28,10 @@ export async function currentUser(): Promise<User | null> {
   return row?.user ?? null;
 }
 
-export async function requireUser(role?: User["role"]): Promise<User> {
+/** The signed-in user, or off to log in. Pass `back` to return to that page after logging in. */
+export async function requireUser(role?: User["role"], back?: string): Promise<User> {
   const u = await currentUser();
-  if (!u) redirect("/login");
+  if (!u) redirect(back ? `/api/auth/next?to=${encodeURIComponent(back)}` : "/login");
   if (role && u.role !== role) redirect(`/login?need=${role}`);
   return u;
 }
@@ -73,3 +75,22 @@ export async function getPendingSignup(): Promise<PendingSignup | null> {
 export async function setPendingSignup(p: PendingSignup) {
   (await cookies()).set(PENDING_COOKIE, sign(p, 30 * 60), cookieOpts(30 * 60));
 }
+
+/** Only same-site paths, so the "after login" cookie can't send people off to another site. */
+export const safeNext = (to: string | null | undefined) => (to && /^\/(?![/\\])/.test(to) ? to.slice(0, 300) : null);
+
+/** Remember where to go after logging in (set by /api/auth/next). */
+export async function peekNext(): Promise<string | null> {
+  return safeNext((await cookies()).get(NEXT_COOKIE)?.value);
+}
+
+/** Where to send someone who just logged in: the page they were heading to, else their home. */
+export async function landingFor(u: Pick<User, "role">): Promise<string> {
+  const jar = await cookies();
+  const next = safeNext(jar.get(NEXT_COOKIE)?.value);
+  if (next) jar.delete(NEXT_COOKIE);
+  return next ?? homeFor(u);
+}
+
+export const homeFor = (u: Pick<User, "role">) => (u.role === "host" ? "/host" : u.role === "builder" ? "/workshop" : "/");
+export const nextCookieOpts = () => cookieOpts(30 * 60);

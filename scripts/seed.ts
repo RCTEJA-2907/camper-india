@@ -12,12 +12,14 @@ import { estimateTrip } from "../lib/pricing";
 import { drawScene, THEMES, type Theme } from "./scenes";
 import { CIRCUITS } from "./circuits-data";
 import { SEED_STORIES } from "./stories-data";
+import { SEED_BUILDERS } from "./builders-data";
 
 const root = path.resolve(import.meta.dirname, "..");
 const pool = new Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://camper:camper@localhost:5432/camper" });
 const db = drizzle(pool, { schema });
 const { users, vans, vanMedia, bookings, bookingEvents, vanBlocks, reviews, conversations, messages } = schema;
 const { places, circuits, circuitStops, circuitFollows, placeCheckins, stories, storyCheers } = schema;
+const { builders, builderMedia, quoteRequests, quoteMessages } = schema;
 
 // ---- illustrated placeholder photos (no external image hosting needed) ----
 const seedDir = path.join(root, "public", "seed");
@@ -28,7 +30,7 @@ function scene(name: string, kind: "outside" | "inside" | "camp", theme: Theme) 
 }
 
 async function main() {
-  await db.execute(sql`TRUNCATE story_cheers, stories, place_checkins, circuit_follows, circuit_stops, circuits, places, users, sessions, otp_codes, vans, van_media, bookings, booking_events, van_blocks, reviews, conversations, messages RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE quote_messages, quote_requests, builder_media, builders, story_cheers, stories, place_checkins, circuit_follows, circuit_stops, circuits, places, users, sessions, otp_codes, vans, van_media, bookings, booking_events, van_blocks, reviews, conversations, messages RESTART IDENTITY CASCADE`);
   fs.mkdirSync(path.join(root, "data", "uploads"), { recursive: true });
   const today = todayIso();
   const d = (n: number) => addDays(today, n);
@@ -242,6 +244,67 @@ async function main() {
     if (fans.length) await db.insert(storyCheers).values(fans.map((userId) => ({ storyId: row.id, userId })));
   }
 
+  // ---- campervan builders and quote requests ----
+  const builderIds = new Map<string, { id: number; ownerId: number }>();
+  for (const [i, b] of SEED_BUILDERS.entries()) {
+    const [owner] = await db.insert(users).values({
+      name: b.owner, email: `${b.slug.split("-")[0]}@example.com`, role: "builder", city: b.city, phone: `+91900000010${i}`,
+    }).returning();
+    const [row] = await db.insert(builders).values({
+      ownerId: owner.id, slug: b.slug, name: b.name, tagline: b.tagline, about: b.about, city: b.city, state: b.state,
+      services: b.services, baseVehicles: b.vehicles, priceFrom: b.priceFrom, priceTo: b.priceTo, leadWeeks: b.leadWeeks,
+      buildsDone: b.buildsDone, since: b.since, verified: b.verified, instagram: b.instagram ?? null, phone: owner.phone,
+    }).returning();
+    await db.insert(builderMedia).values(b.photos.map((p, j) => ({
+      builderId: row.id, sort: j, caption: p.caption, url: scene(`build-${b.slug}-${j + 1}`, p.kind, THEMES[p.theme ?? b.theme]),
+    })));
+    builderIds.set(b.slug, { id: row.id, ownerId: owner.id });
+  }
+  const at = (daysAgo: number, hm: string) => `${d(-daysAgo)} ${hm}:00+05:30`;
+  async function quote(slug: string, requesterId: number, v: Partial<typeof quoteRequests.$inferInsert> & { details: string; baseVehicle: string },
+    thread: { from: "builder" | "me"; body: string; amount?: number; weeks?: number; daysAgo: number; hm: string }[], daysAgo: number, seen = true) {
+    const b = builderIds.get(slug)!;
+    const last = thread.at(-1);
+    const updatedAt = last ? at(last.daysAgo, last.hm) : at(daysAgo, "10:00");
+    const [q] = await db.insert(quoteRequests).values({
+      builderId: b.id, requesterId, timeline: "3m", sleeps: 2, ...v,
+      createdAt: at(daysAgo, "10:00"), updatedAt, requesterSeenAt: seen ? updatedAt : at(daysAgo, "10:00"),
+      builderSeenAt: last && seen ? updatedAt : null,
+    }).returning();
+    if (thread.length) await db.insert(quoteMessages).values(thread.map((m) => ({
+      quoteId: q.id, senderId: m.from === "builder" ? b.ownerId : requesterId, body: m.body, amount: m.amount ?? null, weeks: m.weeks ?? null, createdAt: at(m.daysAgo, m.hm),
+    })));
+  }
+  await quote("ghats-gears-campervans", renters.ananya, {
+    baseVehicle: "force_traveller", ownsVehicle: false, services: ["full_build", "electrical", "climate"], budget: 1500000, city: "Bengaluru",
+    contactPhone: "+919000000005", status: "quoted", quotedAmount: 1240000, quotedWeeks: 10,
+    details: "After renting Arjun's Traveller for Spiti, my partner and I want our own! Two of us, mostly Himalayan trips and some remote work. Fixed bed, small kitchen with fridge, diesel heater, enough solar for laptops. We'd need help buying a used Traveller too.",
+  }, [
+    { from: "builder", body: "Hi Ananya, lovely to hear Spiti got you hooked! Do you want a toilet on board, or is a portable one fine? And how tall are you both? It decides if we raise the roof.", daysAgo: 6, hm: "11:20" },
+    { from: "me", body: "Portable is fine. I'm 5'6\", he's 6'0\".", daysAgo: 6, hm: "13:05" },
+    { from: "builder", body: "Then a high-roof Traveller 3350 works without a roof raise. Price includes a used Traveller sourcing fee, insulation, fixed east-west bed, kitchen with 50 L fridge, 2 kW diesel heater, 300 Ah lithium and 400 W solar.", amount: 1240000, weeks: 10, daysAgo: 5, hm: "18:40" },
+  ], 7);
+  await quote("ghats-gears-campervans", renters.rohan, {
+    baseVehicle: "tata_winger", ownsVehicle: true, services: ["full_build", "kitchen", "water"], sleeps: 4, budget: 1000000, timeline: "6m", city: "Delhi",
+    contactPhone: "+919000000006",
+    details: "I have a 2021 Winger (school-van spec) and want a family camper for 2 adults and 2 kids. Bunks for the kids, a kitchen, and a water tank with an outdoor shower. Can drive it down to Pune.",
+  }, [], 1, false);
+  await quote("thar-nomad-coachworks", renters.meera, {
+    baseVehicle: "truck", ownsVehicle: false, services: ["motorhome", "water", "climate"], sleeps: 6, budget: 4000000, timeline: "6m", city: "Mumbai",
+    contactPhone: "+919000000007", status: "accepted", quotedAmount: 3850000, quotedWeeks: 16,
+    details: "We loved Vikram's motorhome in Rajasthan. We want a similar 6-berth for our extended family, with shower, toilet and two ACs. Planning to also rent it out when we're not using it.",
+  }, [
+    { from: "builder", body: "Namaste Meera ji. For 6 berths with two ACs we suggest the Eicher 7.4 m chassis. Chassis, build and registration all included.", amount: 3850000, weeks: 16, daysAgo: 20, hm: "12:00" },
+    { from: "me", body: "Accepted the quote of ₹38.5L. Let's talk next steps!", daysAgo: 18, hm: "19:30" },
+    { from: "builder", body: "Wonderful! I'll call you tomorrow to set up a visit to the workshop.", daysAgo: 18, hm: "20:10" },
+  ], 22);
+  await quote("dhauladhar-overland-works", renters.rohan, {
+    baseVehicle: "suv", ownsVehicle: true, services: ["overland", "pop_top"], budget: 300000, timeline: "asap", city: "Delhi",
+    contactPhone: "+919000000006",
+    details: "Thar 2023 automatic. Want a hard-shell roof tent, fridge, dual battery and recovery kit before a Ladakh trip in June.",
+  }, [], 2, false);
+
+  console.log(`Seeded ${SEED_BUILDERS.length} builders and 4 quote requests.`);
   console.log(`Seeded ${CIRCUITS.length} circuits, ${placeIds.size} places, ${SEED_STORIES.length} stories.`);
   console.log(`Seeded ${Object.keys(hosts).length + 1} hosts, ${Object.keys(renters).length} renters, ${vanRows.length} vans (today = ${today}).`);
   await pool.end();

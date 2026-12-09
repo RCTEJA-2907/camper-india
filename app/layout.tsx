@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
-import { BookOpen, CalendarCheck, Compass, LayoutDashboard, LogOut, Map, MessageCircle, Plus, Route } from "lucide-react";
+import { BookOpen, CalendarCheck, Compass, Hammer, LayoutDashboard, LogOut, Map, MessageCircle, MessageSquareQuote, Plus, Route, Warehouse } from "lucide-react";
 import "./globals.css";
 import { currentUser } from "@/lib/auth";
+import { quoteNav } from "@/lib/builder-queries";
 import { logout } from "./actions";
 import { Avatar } from "./components/Avatar";
 import { Logo } from "./components/Logo";
@@ -19,6 +20,7 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
+  const quotes = user ? await quoteNav(user.id) : null;
   return (
     <html lang="en" className={`${jakarta.variable} ${bricolage.variable}`}>
       <body className="flex min-h-screen flex-col">
@@ -51,10 +53,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <NavLink href="/"><Compass className="h-4 w-4" />Explore</NavLink>
               <NavLink href="/circuits"><Map className="h-4 w-4" />Circuits</NavLink>
               <NavLink href="/stories"><BookOpen className="h-4 w-4" />Stories</NavLink>
+              <NavLink href="/builders"><Hammer className="h-4 w-4" />Builders</NavLink>
               {user?.role === "renter" && <NavLink href="/trips"><Route className="h-4 w-4" />My trips</NavLink>}
               {user?.role === "host" && <NavLink href="/host"><LayoutDashboard className="h-4 w-4" />Dashboard</NavLink>}
               {user?.role === "host" && <NavLink href="/host/bookings"><CalendarCheck className="h-4 w-4" />Bookings</NavLink>}
               {user && <NavLink href="/messages"><MessageCircle className="h-4 w-4" />Messages</NavLink>}
+              {quotes?.builder && <NavLink href="/workshop"><Warehouse className="h-4 w-4" />Workshop<Count n={quotes.builderUnread} /></NavLink>}
+              {quotes && quotes.sent > 0 && <NavLink href="/quotes"><MessageSquareQuote className="h-4 w-4" />Quotes<Count n={quotes.requesterUnread} /></NavLink>}
               {user?.role === "host" && <NavLink href="/host/vans/new"><Plus className="h-4 w-4" />List a van</NavLink>}
             </nav>
           </div>
@@ -77,6 +82,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <p className="font-bold text-white">Host</p>
               <Link href={user?.role === "host" ? "/host/vans/new" : "/login"} className="block hover:text-white">List your van</Link>
               {user?.role === "host" && <Link href="/host" className="block hover:text-white">Host dashboard</Link>}
+              <p className="pt-3 font-bold text-white">Build</p>
+              <Link href="/builders" className="block hover:text-white">Find a campervan builder</Link>
+              <Link href={quotes?.builder ? "/workshop" : "/builders/join"} className="block hover:text-white">{quotes?.builder ? "Your workshop" : "List your workshop"}</Link>
             </div>
           </div>
           <p className="mx-auto max-w-7xl border-t border-white/10 px-4 py-5 text-xs text-white/40 sm:px-6">Camper India MVP · demo build</p>
@@ -84,4 +92,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </body>
     </html>
   );
+}
+
+function Count({ n }: { n: number }) {
+  if (!n) return null;
+  return <span className="ml-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-brand-500 px-1 text-[11px] font-bold text-white">{n}</span>;
 }
