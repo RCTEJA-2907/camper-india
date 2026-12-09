@@ -27,7 +27,7 @@ export async function signInWithGoogle(p: GoogleProfile): Promise<string> {
     }
   }
   if (user) {
-    await setSession(user.id);
+    await setSession(user.id, "google", p.email && p.emailVerified ? p.email : null);
     await flash(`Welcome back, ${user.name.split(" ")[0]}`);
     return landingFor(user);
   }

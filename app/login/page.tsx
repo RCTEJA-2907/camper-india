@@ -14,6 +14,7 @@ const ERRORS: Record<string, string> = {
   google: "Google sign-in didn't go through. Try again, or use WhatsApp.",
   google_off: "Google sign-in isn't available right now. Use WhatsApp instead.",
   expired: "Your sign-up timed out. Please start again.",
+  suspended: "This account has been suspended. If you think this is a mistake, contact the Camper India team.",
 };
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ need?: string; error?: string }> }) {

@@ -20,6 +20,8 @@ import { Avatar } from "@/app/components/Avatar";
 import { FacilityIcon } from "@/app/components/FacilityIcon";
 import { BadgeCheck, BedDouble, CalendarDays, Hammer, MessageSquareQuote, Route, Images, Cog, Fuel, Gauge, IndianRupee, MapPin, MessageCircle, ShieldCheck, Star } from "lucide-react";
 import { SubmitButton } from "@/app/components/forms";
+import { HiddenNotice } from "@/app/components/HiddenNotice";
+import { isAdmin } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -30,8 +32,12 @@ export default async function VanPage({
 }) {
   const data = await getVan(Number((await params).id));
   if (!data) notFound();
-  const { van, hostName, builder, media, reviews, rating } = data;
+  const { van, hostName, builder, builderOwnerId, media, reviews, rating } = data;
   const user = await currentUser();
+  // Hidden by the team: only the host, the builder who listed it, and admins can still open it.
+  const admin = await isAdmin();
+  const owner = !!user && (user.id === van.hostId || user.id === builderOwnerId);
+  if (van.hiddenAt && !owner && !admin) notFound();
   const isRenter = user?.role === "renter";
   const facilities = new Set(van.facilities);
   const today = todayIso();
@@ -83,6 +89,7 @@ export default async function VanPage({
 
   return (
     <div className="space-y-10">
+      {van.hiddenAt && <HiddenNotice what="van" reason={van.hiddenReason} admin={!owner} />}
       <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="max-w-3xl text-3xl leading-tight font-extrabold sm:text-5xl">{van.title}</h1>

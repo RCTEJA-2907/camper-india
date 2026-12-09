@@ -28,6 +28,9 @@ export const users = pgTable("users", {
   avatarUrl: text("avatar_url"),
   role: roleEnum("role").notNull(),
   city: text("city"),
+  // Suspended by an admin: can't sign in, and existing sessions stop working.
+  suspendedAt: timestamp("suspended_at", { withTimezone: true, mode: "string" }),
+  suspendedReason: text("suspended_reason"),
   createdAt: createdAt(),
 });
 
@@ -36,6 +39,10 @@ export const sessions = pgTable("sessions", {
   id: text("id").primaryKey(), // sha256(token), hex
   userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }).notNull(),
+  // How this session was started: "google", "whatsapp", "demo", or "other" (older sessions). The admin
+  // area only accepts Google sessions, so a phone login can never reach it.
+  via: text("via").notNull().default("other"),
+  googleEmail: text("google_email"), // the email Google verified at this sign-in (Google sessions only)
   createdAt: createdAt(),
 }, (t) => [index("sessions_user_idx").on(t.userId)]);
 
@@ -81,6 +88,9 @@ export const vans = pgTable("vans", {
   builderId: integer("builder_id").references((): AnyPgColumn => builders.id, { onDelete: "set null" }),
   // false = showcase only: on the builder's page and its own page, but not in rental search and not bookable.
   forRent: boolean("for_rent").notNull().default(true),
+  // Taken down by the Camper India team (see admin_actions). Hidden from everyone but the owner and admins.
+  hiddenAt: timestamp("hidden_at", { withTimezone: true, mode: "string" }),
+  hiddenReason: text("hidden_reason"),
   createdAt: createdAt(),
 }, (t) => [index("vans_city_idx").on(t.city), index("vans_host_idx").on(t.hostId), index("vans_builder_idx").on(t.builderId)]);
 
@@ -146,6 +156,9 @@ export const reviews = pgTable("reviews", {
   bookingId: integer("booking_id").references(() => bookings.id).unique(),
   rating: integer("rating").notNull(),
   comment: text("comment").notNull().default(""),
+  // Taken down by the Camper India team (see admin_actions). Hidden from everyone but the owner and admins.
+  hiddenAt: timestamp("hidden_at", { withTimezone: true, mode: "string" }),
+  hiddenReason: text("hidden_reason"),
   createdAt: createdAt(),
 }, (t) => [check("reviews_rating_chk", sql`${t.rating} between 1 and 5`)]);
 
@@ -247,6 +260,9 @@ export const stories = pgTable("stories", {
   vanId: integer("van_id").references(() => vans.id, { onDelete: "set null" }),
   tripDays: integer("trip_days"),
   tripMonth: text("trip_month"), // "2026-10"
+  // Taken down by the Camper India team (see admin_actions). Hidden from everyone but the owner and admins.
+  hiddenAt: timestamp("hidden_at", { withTimezone: true, mode: "string" }),
+  hiddenReason: text("hidden_reason"),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
 }, (t) => [index("stories_circuit_idx").on(t.circuitId), index("stories_van_idx").on(t.vanId), index("stories_author_idx").on(t.authorId)]);
@@ -285,6 +301,9 @@ export const builders = pgTable("builders", {
   videoIds: text("video_ids").array().notNull().default(sql`'{}'::text[]`), // YouTube build tours
   coverUrl: text("cover_url"),
   verified: boolean("verified").notNull().default(false), // checked by the Camper India team
+  // Taken down by the Camper India team (see admin_actions). Hidden from everyone but the owner and admins.
+  hiddenAt: timestamp("hidden_at", { withTimezone: true, mode: "string" }),
+  hiddenReason: text("hidden_reason"),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
 }, (t) => [index("builders_city_idx").on(t.city)]);
@@ -334,3 +353,18 @@ export const quoteMessages = pgTable("quote_messages", {
   weeks: integer("weeks"),
   createdAt: createdAt(),
 }, (t) => [index("quote_messages_quote_idx").on(t.quoteId)]);
+
+// ---------- admin: moderation audit trail ----------
+
+// Every admin action (hide, restore, suspend, verify...), with who did it and why. Never deleted.
+export const adminActions = pgTable("admin_actions", {
+  id: serial("id").primaryKey(),
+  adminId: integer("admin_id").references(() => users.id, { onDelete: "set null" }),
+  adminEmail: text("admin_email").notNull(), // kept even if the admin account goes away
+  action: text("action").notNull(), // "hide", "restore", "suspend", "unsuspend", "verify", "unverify"
+  targetType: text("target_type").notNull(), // "van", "story", "builder", "review", "user"
+  targetId: integer("target_id").notNull(),
+  targetLabel: text("target_label").notNull().default(""), // title or name at the time, for the log
+  reason: text("reason").notNull().default(""),
+  createdAt: createdAt(),
+}, (t) => [index("admin_actions_target_idx").on(t.targetType, t.targetId), index("admin_actions_created_idx").on(t.createdAt)]);

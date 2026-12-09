@@ -15,7 +15,7 @@ export default async function Workshop() {
   const user = await requireUser(undefined, "/workshop");
   const b = await builderOf(user.id);
   if (!b) redirect("/builders/join");
-  const [quotes, media, vans] = await Promise.all([listQuotes({ builderId: b.id }), builderMediaOf(b.id), listVans({ builderId: b.id })]);
+  const [quotes, media, vans] = await Promise.all([listQuotes({ builderId: b.id }), builderMediaOf(b.id), listVans({ builderId: b.id, includeHidden: true })]);
   const ownVans = vans.filter((v) => v.hostId === user.id);
   const waiting = quotes.filter((r) => r.quote.status === "new");
   const open = quotes.filter((r) => r.quote.status === "quoted");

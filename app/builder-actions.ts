@@ -139,7 +139,7 @@ export async function requestQuote(fd: FormData): Promise<ActionResult> {
   const slug = str(fd, "slug", 80);
   const user = await requireUser(undefined, `/builders/${slug}/quote`);
   const b = await db.query.builders.findFirst({ where: eq(builders.slug, slug) });
-  if (!b) redirect("/builders");
+  if (!b || b.hiddenAt) redirect("/builders");
   if (b.ownerId === user.id) redirect(`/builders/${slug}`);
 
   // One open request per builder: send them to the conversation they already have.

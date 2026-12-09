@@ -12,6 +12,9 @@ import { VanCard } from "@/app/components/VanCard";
 import { YouTube } from "@/app/components/YouTube";
 import { SubmitButton } from "@/app/components/forms";
 
+import { HiddenNotice } from "@/app/components/HiddenNotice";
+import { isAdmin } from "@/lib/admin";
+
 export const dynamic = "force-dynamic";
 
 const monthLabel = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
@@ -22,12 +25,16 @@ export default async function StoryPage({ params }: { params: Promise<{ id: stri
   if (!data) notFound();
   const { story: s, author, circuit, van, cheers, cheered } = data;
   const mine = user?.id === s.authorId;
+  const admin = await isAdmin();
+  // Hidden by the team: only the author and admins can still open it.
+  if (s.hiddenAt && !mine && !admin) notFound();
   const blocks = parseStory(s.body);
   const { src: cover } = storyCover({ ...s, circuitCover: circuit?.coverUrl ?? null });
   const more = (await listStories({ circuitId: s.circuitId ?? undefined, limit: 4 })).filter((x) => x.id !== s.id).slice(0, 3);
 
   return (
     <article className="space-y-10">
+      {s.hiddenAt && <HiddenNotice what="story" reason={s.hiddenReason} admin={!mine} />}
       <header className="mx-auto max-w-3xl space-y-5 text-center">
         {circuit && (
           <Link href={`/circuits/${circuit.slug}`} className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold tracking-wide text-brand-700 uppercase ring-1 ring-brand-100 hover:bg-brand-100">
