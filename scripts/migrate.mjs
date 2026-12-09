@@ -2,7 +2,13 @@
 // Plain JS so the production image can run it without dev tools; the container runs it on every start.
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import net from "node:net";
 import pg from "pg";
+
+// Node tries each of the database's IPv6 and IPv4 addresses for only 250 ms by default. When the app and
+// the database are on different continents (Railway Singapore → Neon Ohio is ~250 ms) every try times out
+// and the connection fails with ETIMEDOUT. Give each address a fair chance.
+net.setDefaultAutoSelectFamilyAttemptTimeout(3000);
 
 const url = process.env.DATABASE_URL;
 if (!url) {
