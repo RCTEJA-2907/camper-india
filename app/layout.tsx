@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
-import { BookOpen, CalendarCheck, Compass, Hammer, LayoutDashboard, LogOut, Map, MessageCircle, MessageSquareQuote, Plus, Route, Warehouse } from "lucide-react";
+import { BookOpen, CalendarCheck, Compass, Hammer, LayoutDashboard, LogOut, Map, MessageCircle, MessageSquareQuote, Plus, Route, ShieldCheck, Warehouse } from "lucide-react";
 import "./globals.css";
 import { currentUser } from "@/lib/auth";
 import { quoteNav } from "@/lib/builder-queries";
+import { isAdmin } from "@/lib/admin";
 import { logout } from "./actions";
 import { Avatar } from "./components/Avatar";
 import { Logo } from "./components/Logo";
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
-  const quotes = user ? await quoteNav(user.id) : null;
+  const [quotes, admin] = user ? await Promise.all([quoteNav(user.id), isAdmin()]) : [null, false];
   return (
     <html lang="en" className={`${jakarta.variable} ${bricolage.variable}`}>
       <body className="flex min-h-screen flex-col">
@@ -62,6 +63,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               {quotes?.builder && <NavLink href="/workshop"><Warehouse className="h-4 w-4" />Workshop<Count n={quotes.builderUnread} /></NavLink>}
               {quotes && quotes.sent > 0 && <NavLink href="/quotes"><MessageSquareQuote className="h-4 w-4" />Quotes<Count n={quotes.requesterUnread} /></NavLink>}
               {user?.role === "host" && <NavLink href="/host/vans/new"><Plus className="h-4 w-4" />List a van</NavLink>}
+              {admin && <NavLink href="/admin"><ShieldCheck className="h-4 w-4" />Admin</NavLink>}
             </nav>
           </div>
         </header>

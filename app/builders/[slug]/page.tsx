@@ -7,19 +7,23 @@ import { listVans } from "@/lib/queries";
 import { BuildVanCard } from "@/app/components/BuildVanCard";
 import { SERVICE_LABEL, VEHICLE_LABEL, priceRange } from "@/lib/builders";
 import { YouTube } from "@/app/components/YouTube";
+import { HiddenNotice } from "@/app/components/HiddenNotice";
+import { isAdmin } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const b = await getBuilderBySlug((await params).slug);
-  return b ? { title: `${b.name}, campervan builder in ${b.city} · Camper India`, description: b.tagline || b.about.slice(0, 150) } : {};
+  return b && !b.hiddenAt ? { title: `${b.name}, campervan builder in ${b.city} · Camper India`, description: b.tagline || b.about.slice(0, 150) } : {};
 }
 
 export default async function BuilderPage({ params }: { params: Promise<{ slug: string }> }) {
   const b = await getBuilderBySlug((await params).slug);
   if (!b) notFound();
-  const [user, vans] = await Promise.all([currentUser(), listVans({ builderId: b.id })]);
+  const [user, vans, admin] = await Promise.all([currentUser(), listVans({ builderId: b.id }), isAdmin()]);
   const own = user?.id === b.ownerId;
+  // Hidden by the team: only the owner and admins can still open it.
+  if (b.hiddenAt && !own && !admin) notFound();
   const price = priceRange(b.priceFrom, b.priceTo);
   const photos = b.coverUrl ? [{ id: 0, url: b.coverUrl, caption: "" }, ...b.media] : b.media;
   const [hero, ...more] = photos;
@@ -27,6 +31,7 @@ export default async function BuilderPage({ params }: { params: Promise<{ slug: 
 
   return (
     <div className="space-y-8">
+      {b.hiddenAt && <HiddenNotice what="workshop page" reason={b.hiddenReason} admin={!own} />}
       <Link href="/builders" className="inline-flex items-center gap-1 text-sm font-semibold text-stone-500 hover:text-stone-900">
         <ArrowLeft className="h-4 w-4" /> All builders
       </Link>

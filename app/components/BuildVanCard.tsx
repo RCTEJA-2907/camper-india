@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BedDouble, Hammer } from "lucide-react";
+import { BedDouble, EyeOff, Hammer } from "lucide-react";
 import type { VanCard } from "@/lib/queries";
 import { inr } from "@/lib/pricing";
 
@@ -16,6 +16,11 @@ export function BuildVanCard({ van }: { van: VanCard }) {
         <span className={`absolute top-3 left-3 rounded-full px-3 py-1 text-xs font-bold shadow-sm ${van.forRent ? "bg-forest-600 text-white" : "bg-white/95 text-violet-700"}`}>
           {van.forRent ? `For rent · ${inr(van.pricePerDay)}/day` : "Showcase build"}
         </span>
+        {van.hiddenAt && (
+          <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+            <EyeOff className="h-3.5 w-3.5" /> Hidden by Camper India
+          </span>
+        )}
       </div>
       <div className="mt-2.5 px-0.5">
         <h3 className="font-sans leading-snug font-bold tracking-normal group-hover:text-brand-600">{van.title}</h3>

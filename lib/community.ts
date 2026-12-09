@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "./db";
 import { listVans, type VanCard } from "./queries";
 import { cityCoords, haversineKm } from "./places";
@@ -74,7 +74,7 @@ export async function vansNearCircuit(c: Pick<Circuit, "startCity">, firstStop: 
 export type StoryCard = Awaited<ReturnType<typeof listStories>>[number];
 
 export async function listStories(f: { circuitId?: number; vanId?: number; authorId?: number; limit?: number } = {}) {
-  const where = [];
+  const where = [isNull(stories.hiddenAt)];
   if (f.circuitId) where.push(eq(stories.circuitId, f.circuitId));
   if (f.vanId) where.push(eq(stories.vanId, f.vanId));
   if (f.authorId) where.push(eq(stories.authorId, f.authorId));
@@ -102,8 +102,8 @@ export async function listStories(f: { circuitId?: number; vanId?: number; autho
     .from(stories)
     .innerJoin(users, eq(users.id, stories.authorId))
     .leftJoin(circuits, eq(circuits.id, stories.circuitId))
-    .leftJoin(vans, eq(vans.id, stories.vanId))
-    .where(where.length ? and(...where) : undefined)
+    .leftJoin(vans, and(eq(vans.id, stories.vanId), isNull(vans.hiddenAt)))
+    .where(and(...where))
     .orderBy(desc(stories.createdAt), desc(stories.id));
   return f.limit ? q.limit(f.limit) : q;
 }
@@ -128,7 +128,7 @@ export async function getStory(id: number, userId?: number) {
 /** Everything on a traveller's profile: progress on circuits, stories and badges. */
 export async function travellerProfile(userId: number) {
   const [user] = await db.select().from(users).where(eq(users.id, userId));
-  if (!user) return null;
+  if (!user || user.suspendedAt) return null;
   const [all, theirStories, [stats]] = await Promise.all([
     listCircuits(userId),
     listStories({ authorId: userId }),

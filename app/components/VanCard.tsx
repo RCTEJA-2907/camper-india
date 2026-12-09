@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BedDouble, MapPin } from "lucide-react";
+import { BedDouble, EyeOff, MapPin } from "lucide-react";
 import type { VanCard as VanCardT } from "@/lib/queries";
 import { VAN_TYPES } from "@/lib/facilities";
 import { inr } from "@/lib/pricing";
@@ -20,6 +20,11 @@ export function VanCard({ van }: { van: VanCardT }) {
         <span className="absolute bottom-3 left-3 rounded-full bg-black/45 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur">
           {van.kmPerDay} km/day free
         </span>
+        {van.hiddenAt && (
+          <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+            <EyeOff className="h-3.5 w-3.5" /> Hidden by Camper India
+          </span>
+        )}
       </div>
       <div className="mt-3 space-y-0.5 px-0.5">
         <div className="flex items-start justify-between gap-3">

@@ -32,7 +32,7 @@ export async function verifyLoginCode(prev: CodeState, fd: FormData): Promise<Co
     return { ...prev, step: "code", error: "That code is wrong or has expired." };
   const user = await db.query.users.findFirst({ where: eq(users.phone, phone) });
   if (user) {
-    await setSession(user.id);
+    await setSession(user.id, "whatsapp");
     await flash(`Welcome back, ${user.name.split(" ")[0]}`);
     redirect(await landingFor(user));
   }
@@ -61,7 +61,7 @@ export async function verifySignupPhone(prev: CodeState, fd: FormData): Promise<
         .set({ googleSub: pending.googleSub, avatarUrl: existing.avatarUrl ?? pending.avatarUrl ?? null, ...(emailFree ? { email: pending.email } : {}) })
         .where(eq(users.id, existing.id));
     }
-    await setSession(existing.id);
+    await setSession(existing.id, pending.via, pending.email);
     await flash(`Welcome back, ${existing.name.split(" ")[0]}`, pending.googleSub ? { detail: "Your Google account is now linked, so you can sign in with either." } : {});
     redirect(await landingFor(existing));
   }
@@ -117,7 +117,7 @@ export async function completeSignup(_prev: SignupState, fd: FormData): Promise<
     .onConflictDoNothing()
     .returning();
   if (!u) return { error: "An account with this phone number or email already exists. Log in instead." };
-  await setSession(u.id);
+  await setSession(u.id, pending.via, pending.email);
   await flash(`Welcome to Camper India, ${u.name.split(" ")[0]}!`, {
     detail: u.role === "builder" ? "Next, set up your workshop page." : u.role === "host" ? "List your first van whenever you're ready." : "Find a van for your next road trip.",
   });

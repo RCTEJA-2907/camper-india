@@ -37,7 +37,7 @@ export async function loginAs(fd: FormData) {
   if (!authConfig.demoLogin) redirect("/login");
   const u = await db.query.users.findFirst({ where: eq(users.id, num(fd, "userId")) });
   if (!u) redirect("/login");
-  await setSession(u.id);
+  await setSession(u.id, "demo");
   await flash(`Signed in as ${u.name}`);
   redirect(await landingFor(u));
 }
@@ -242,7 +242,7 @@ export async function updateBookingRules(fd: FormData) {
 export async function requestBooking(_: FormState, fd: FormData): Promise<FormState> {
   const renter = await requireUser("renter");
   const van = await db.query.vans.findFirst({ where: eq(vans.id, num(fd, "vanId")) });
-  if (!van) return { error: "Van not found." };
+  if (!van || van.hiddenAt) return { error: "This van isn't available any more." };
   const start = str(fd, "start_date");
   const end = str(fd, "end_date");
   const problem = await bookingProblem(van, start, end);
@@ -368,7 +368,7 @@ async function findOrCreateConversation(vanId: number, renterId: number, hostId:
 export async function startConversation(fd: FormData) {
   const renter = await requireUser("renter");
   const van = await db.query.vans.findFirst({ where: eq(vans.id, num(fd, "vanId")) });
-  if (!van) redirect("/");
+  if (!van || van.hiddenAt) redirect("/");
   const c = await findOrCreateConversation(van.id, renter.id, van.hostId);
   redirect(`/messages/${c.id}`);
 }

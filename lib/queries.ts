@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { db, schema } from "./db";
 import type { Van } from "./types";
 
@@ -17,6 +17,8 @@ export interface VanFilters {
   /** Only vans free for the whole [start, end) range. */
   start?: string;
   end?: string;
+  /** Include vans the team has hidden (for the owner's own dashboards). */
+  includeHidden?: boolean;
 }
 
 export async function listVans(f: VanFilters = {}): Promise<VanCard[]> {
@@ -26,6 +28,7 @@ export async function listVans(f: VanFilters = {}): Promise<VanCard[]> {
   if (f.type) where.push(sql`${vans.type} = ${f.type}`);
   // Qualified on purpose: with no join, Drizzle prints a bare "id", which the subqueries below would read as their own id.
   const vanId = sql.raw(`"vans"."id"`);
+  if (!f.includeHidden) where.push(isNull(vans.hiddenAt));
   if (f.hostId) where.push(eq(vans.hostId, f.hostId));
   if (f.builderId) where.push(eq(vans.builderId, f.builderId));
   // Showcase-only builds appear on their owner's and builder's pages, never in rental search.
@@ -41,8 +44,8 @@ export async function listVans(f: VanFilters = {}): Promise<VanCard[]> {
     .select({
       van: vans,
       cover: sql<string | null>`(SELECT url FROM van_media m WHERE m.van_id = ${vanId} AND m.kind = 'image' ORDER BY sort LIMIT 1)`,
-      rating: sql<string | null>`(SELECT AVG(rating) FROM reviews r WHERE r.van_id = ${vanId})`,
-      reviewCount: sql<number>`(SELECT COUNT(*)::int FROM reviews r WHERE r.van_id = ${vanId})`,
+      rating: sql<string | null>`(SELECT AVG(rating) FROM reviews r WHERE r.van_id = ${vanId} AND r.hidden_at IS NULL)`,
+      reviewCount: sql<number>`(SELECT COUNT(*)::int FROM reviews r WHERE r.van_id = ${vanId} AND r.hidden_at IS NULL)`,
       builderName: sql<string | null>`(SELECT name FROM builders bl WHERE bl.id = "vans"."builder_id")`,
       builderSlug: sql<string | null>`(SELECT slug FROM builders bl WHERE bl.id = "vans"."builder_id")`,
     })
@@ -56,7 +59,7 @@ export async function getVan(id: number) {
   const [row] = await db
     .select({
       van: vans, hostName: users.name, hostCity: users.city,
-      builder: { id: schema.builders.id, name: schema.builders.name, slug: schema.builders.slug, city: schema.builders.city, verified: schema.builders.verified, ownerId: schema.builders.ownerId },
+      builder: { id: schema.builders.id, name: schema.builders.name, slug: schema.builders.slug, city: schema.builders.city, verified: schema.builders.verified, ownerId: schema.builders.ownerId, hiddenAt: schema.builders.hiddenAt },
     })
     .from(vans)
     .innerJoin(users, eq(users.id, vans.hostId))
@@ -69,11 +72,13 @@ export async function getVan(id: number) {
       .select({ id: reviews.id, rating: reviews.rating, comment: reviews.comment, createdAt: reviews.createdAt, name: users.name })
       .from(reviews)
       .innerJoin(users, eq(users.id, reviews.userId))
-      .where(eq(reviews.vanId, id))
+      .where(and(eq(reviews.vanId, id), isNull(reviews.hiddenAt)))
       .orderBy(desc(reviews.id)),
   ]);
   const rating = revs.length ? revs.reduce((s, r) => s + r.rating, 0) / revs.length : null;
-  return { van: row.van, hostName: row.hostName, builder: row.builder, media, reviews: revs, rating };
+  // A hidden workshop isn't credited on the van's page (its owner still sees the van as theirs).
+  const builder = row.builder && !row.builder.hiddenAt ? row.builder : null;
+  return { van: row.van, hostName: row.hostName, builder, builderOwnerId: row.builder?.ownerId ?? null, media, reviews: revs, rating };
 }
 
 /** Price per day for this renter: an offer accepted in chat beats the listed price. */

@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function HostDashboard() {
   const host = await requireHost();
   const today = todayIso();
-  const [vans, rows] = await Promise.all([listVans({ hostId: host.id }), listBookings({ hostId: host.id })]);
+  const [vans, rows] = await Promise.all([listVans({ hostId: host.id, includeHidden: true }), listBookings({ hostId: host.id })]);
   const requests = rows.filter((r) => bookingTab(r.booking, today) === "requests");
   const coming = rows.filter((r) => ["upcoming", "ongoing"].includes(bookingTab(r.booking, today)));
   const earned = rows.filter((r) => r.booking.status === "completed").reduce((s, r) => s + (r.booking.finalTotal ?? 0), 0);
@@ -76,6 +76,7 @@ export default async function HostDashboard() {
                 <Link href={`/vans/${v.id}`} className="relative block aspect-[16/9] overflow-hidden bg-stone-200">
                   {v.cover && <img src={v.cover} alt="" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />}
                   <span className="absolute top-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold shadow-sm">{inr(v.pricePerDay)}/day</span>
+                  {v.hiddenAt && <span title={v.hiddenReason ?? undefined} className="absolute top-3 right-3 rounded-full bg-rose-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">Hidden by Camper India</span>}
                 </Link>
                 <div className="space-y-3 p-4">
                   <div className="flex items-start justify-between gap-2">
