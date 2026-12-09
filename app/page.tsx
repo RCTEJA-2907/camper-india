@@ -7,6 +7,8 @@ import { CircuitCard } from "./components/CircuitCard";
 import { StoryCard } from "./components/StoryCard";
 import { currentUser } from "@/lib/auth";
 import { listCircuits, listStories } from "@/lib/community";
+import { listBuilders } from "@/lib/builder-queries";
+import { BuilderCard } from "./components/BuilderCard";
 import { fmtRange, todayIso } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +35,7 @@ export default async function Browse({ searchParams }: { searchParams: Promise<R
     end: datesValid ? sp.end : undefined,
   });
   const user = await currentUser();
-  const [circuits, stories] = await Promise.all([listCircuits(user?.id), listStories({ limit: 3 })]);
+  const [circuits, stories, builders] = await Promise.all([listCircuits(user?.id), listStories({ limit: 3 }), listBuilders({ limit: 4 })]);
   const filtered = !!(sp.city || sp.sleeps || sp.type || sp.start);
   const withParam = (k: string, v: string) => {
     const q = new URLSearchParams(Object.entries(sp).filter(([, x]) => x) as [string, string][]);
@@ -192,6 +194,23 @@ export default async function Browse({ searchParams }: { searchParams: Promise<R
           </div>
           <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
             {stories.map((s) => <StoryCard key={s.id} s={s} />)}
+          </div>
+        </section>
+      )}
+
+      {/* Builders */}
+      {builders.length > 0 && (
+        <section className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="eyebrow">Campervan builders</p>
+              <h2 className="section-title mt-1">Loved the trip? Get your own van built</h2>
+              <p className="mt-1 max-w-xl text-stone-600">Workshops across India that convert Travellers, Wingers and pickups. See their builds and get free quotes.</p>
+            </div>
+            <Link href="/builders" className="inline-flex items-center gap-1 text-sm font-bold text-brand-600 hover:underline">All builders <ArrowRight className="h-4 w-4" /></Link>
+          </div>
+          <div className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+            {builders.map((b) => <BuilderCard key={b.id} b={b} />)}
           </div>
         </section>
       )}

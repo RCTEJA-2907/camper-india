@@ -2,10 +2,10 @@
 // to create a migration in /drizzle and `npm run db:migrate` to apply it.
 import { sql } from "drizzle-orm";
 import {
-  check, date, index, integer, jsonb, pgEnum, pgTable, real, serial, text, timestamp, unique,
+  type AnyPgColumn, boolean, check, date, index, integer, jsonb, pgEnum, pgTable, real, serial, text, timestamp, unique,
 } from "drizzle-orm/pg-core";
 
-export const roleEnum = pgEnum("role", ["renter", "host"]);
+export const roleEnum = pgEnum("role", ["renter", "host", "builder"]);
 export const vanTypeEnum = pgEnum("van_type", ["campervan", "motorhome", "caravan", "4x4"]);
 export const mediaKindEnum = pgEnum("media_kind", ["image", "video", "embed"]);
 export const bookingStatusEnum = pgEnum("booking_status", ["requested", "accepted", "declined", "cancelled", "completed"]);
@@ -76,8 +76,13 @@ export const vans = pgTable("vans", {
   minDays: integer("min_days").notNull().default(1), // shortest trip the host accepts
   sourceVideoUrl: text("source_video_url"),
   aiDraft: jsonb("ai_draft"),
+  // The workshop that built this van (see `builders`, defined below). A builder's own vans and vans hosts
+  // credit to a builder both show on the builder's page.
+  builderId: integer("builder_id").references((): AnyPgColumn => builders.id, { onDelete: "set null" }),
+  // false = showcase only: on the builder's page and its own page, but not in rental search and not bookable.
+  forRent: boolean("for_rent").notNull().default(true),
   createdAt: createdAt(),
-}, (t) => [index("vans_city_idx").on(t.city), index("vans_host_idx").on(t.hostId)]);
+}, (t) => [index("vans_city_idx").on(t.city), index("vans_host_idx").on(t.hostId), index("vans_builder_idx").on(t.builderId)]);
 
 export const vanMedia = pgTable("van_media", {
   id: serial("id").primaryKey(),
@@ -253,3 +258,79 @@ export const storyCheers = pgTable("story_cheers", {
   userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   createdAt: createdAt(),
 }, (t) => [unique("story_cheers_uq").on(t.storyId, t.userId)]);
+
+// ---------- builders: workshops that convert vans, and quote requests to them ----------
+
+// A campervan builder's public profile, shown at /builders/<slug>. Any account can own one (a host
+// who also builds vans keeps their host role). Services and base vehicles are keys from lib/builders.ts.
+export const builders = pgTable("builders", {
+  id: serial("id").primaryKey(),
+  ownerId: integer("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }).unique(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(), // workshop / brand name
+  tagline: text("tagline").notNull().default(""),
+  about: text("about").notNull().default(""),
+  city: text("city").notNull(),
+  state: text("state").notNull().default(""),
+  services: text("services").array().notNull().default(sql`'{}'::text[]`),
+  baseVehicles: text("base_vehicles").array().notNull().default(sql`'{}'::text[]`),
+  priceFrom: integer("price_from"), // INR, a typical full build at the low end
+  priceTo: integer("price_to"),
+  leadWeeks: integer("lead_weeks"), // usual weeks from go-ahead to hand-over
+  buildsDone: integer("builds_done"),
+  since: integer("since"), // year they started building
+  phone: text("phone"), // WhatsApp business number, shown once a quote is accepted
+  website: text("website"),
+  instagram: text("instagram"), // handle, without @
+  videoIds: text("video_ids").array().notNull().default(sql`'{}'::text[]`), // YouTube build tours
+  coverUrl: text("cover_url"),
+  verified: boolean("verified").notNull().default(false), // checked by the Camper India team
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+}, (t) => [index("builders_city_idx").on(t.city)]);
+
+// Portfolio photos of finished builds.
+export const builderMedia = pgTable("builder_media", {
+  id: serial("id").primaryKey(),
+  builderId: integer("builder_id").notNull().references(() => builders.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  caption: text("caption").notNull().default(""),
+  sort: integer("sort").notNull().default(0),
+}, (t) => [index("builder_media_builder_idx").on(t.builderId, t.sort)]);
+
+// new → quoted (builder sent a price) → accepted / declined (by the requester), or closed by either side.
+export const quoteStatusEnum = pgEnum("quote_status", ["new", "quoted", "accepted", "declined", "closed"]);
+
+// Someone asking a builder what their van would cost. The conversation lives in quote_messages.
+export const quoteRequests = pgTable("quote_requests", {
+  id: serial("id").primaryKey(),
+  builderId: integer("builder_id").notNull().references(() => builders.id, { onDelete: "cascade" }),
+  requesterId: integer("requester_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  baseVehicle: text("base_vehicle").notNull(), // a key from lib/builders.ts, or "other"
+  ownsVehicle: boolean("owns_vehicle").notNull().default(false),
+  services: text("services").array().notNull().default(sql`'{}'::text[]`),
+  sleeps: integer("sleeps"),
+  budget: integer("budget"), // INR, upper end of what they want to spend
+  timeline: text("timeline").notNull().default("exploring"), // key from lib/builders.ts
+  city: text("city").notNull().default(""),
+  details: text("details").notNull().default(""),
+  contactPhone: text("contact_phone"), // E.164; shared with the builder
+  vanId: integer("van_id").references(() => vans.id, { onDelete: "set null" }), // "I want one like this van"
+  status: quoteStatusEnum("status").notNull().default("new"),
+  quotedAmount: integer("quoted_amount"), // latest price the builder quoted
+  quotedWeeks: integer("quoted_weeks"),
+  builderSeenAt: timestamp("builder_seen_at", { withTimezone: true, mode: "string" }),
+  requesterSeenAt: timestamp("requester_seen_at", { withTimezone: true, mode: "string" }),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+}, (t) => [index("quote_requests_builder_idx").on(t.builderId, t.status), index("quote_requests_requester_idx").on(t.requesterId)]);
+
+export const quoteMessages = pgTable("quote_messages", {
+  id: serial("id").primaryKey(),
+  quoteId: integer("quote_id").notNull().references(() => quoteRequests.id, { onDelete: "cascade" }),
+  senderId: integer("sender_id").notNull().references(() => users.id),
+  body: text("body").notNull().default(""),
+  amount: integer("amount"), // set when this message is a price quote
+  weeks: integer("weeks"),
+  createdAt: createdAt(),
+}, (t) => [index("quote_messages_quote_idx").on(t.quoteId)]);

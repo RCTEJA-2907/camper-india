@@ -18,7 +18,7 @@ import { cityCoords, haversineKm } from "@/lib/places";
 import Link from "next/link";
 import { Avatar } from "@/app/components/Avatar";
 import { FacilityIcon } from "@/app/components/FacilityIcon";
-import { BedDouble, CalendarDays, Route, Images, Cog, Fuel, Gauge, IndianRupee, MapPin, MessageCircle, ShieldCheck, Sparkles, Star } from "lucide-react";
+import { BadgeCheck, BedDouble, CalendarDays, Hammer, MessageSquareQuote, Route, Images, Cog, Fuel, Gauge, IndianRupee, MapPin, MessageCircle, ShieldCheck, Sparkles, Star } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +32,7 @@ export default async function VanPage({
   const data = await getVan(Number((await params).id));
   if (!data) notFound();
   const sp = await searchParams;
-  const { van, hostName, media, reviews, rating } = data;
+  const { van, hostName, builder, media, reviews, rating } = data;
   const user = await currentUser();
   const isRenter = user?.role === "renter";
   const facilities = new Set(van.facilities);
@@ -77,14 +77,17 @@ export default async function VanPage({
     [<BedDouble key="b" className="h-5 w-5" />, `Sleeps ${van.sleeps}`, `${van.seats} seats while driving`],
     [<Cog key="c" className="h-5 w-5" />, cap(van.transmission), "Transmission"],
     [<Fuel key="f" className="h-5 w-5" />, cap(van.fuel), van.mileageKmpl ? `${van.mileageKmpl} km/l` : "Fuel"],
-    [<Gauge key="g" className="h-5 w-5" />, `${van.kmPerDay} km/day`, "Included free"],
+    van.forRent
+      ? [<Gauge key="g" className="h-5 w-5" />, `${van.kmPerDay} km/day`, "Included free"]
+      : [<Hammer key="g" className="h-5 w-5" />, van.year ? String(van.year) : "Custom", "Build"],
   ];
+  const quoteHref = builder ? `/builders/${builder.slug}/quote?van=${van.id}` : null;
 
   return (
     <div className="space-y-10">
       {sp.created && (
         <p className="flex items-center gap-2 rounded-2xl bg-forest-50 px-5 py-4 text-sm font-semibold text-forest-800 ring-1 ring-forest-100">
-          <Sparkles className="h-4 w-4" /> Your van is live. This is how renters see it.
+          <Sparkles className="h-4 w-4" /> {van.forRent ? "Your van is live. This is how renters see it." : "Your build is live on your workshop page. This is how visitors see it."}
         </p>
       )}
 
@@ -94,7 +97,7 @@ export default async function VanPage({
           {user?.id === van.hostId && (
             <div className="flex flex-wrap gap-2">
               <a href={`/host/vans/${van.id}/photos`} className="btn-outline"><Images className="h-4 w-4" /> Edit photos</a>
-              <a href={`/host/vans/${van.id}/calendar`} className="btn-outline"><CalendarDays className="h-4 w-4" /> Manage availability</a>
+              {van.forRent && <a href={`/host/vans/${van.id}/calendar`} className="btn-outline"><CalendarDays className="h-4 w-4" /> Manage availability</a>}
             </div>
           )}
         </div>
@@ -104,6 +107,13 @@ export default async function VanPage({
           <span className="inline-flex items-center gap-1 font-semibold text-stone-800"><MapPin className="h-4 w-4" />{van.city}{van.state && `, ${van.state}`}</span>
           <span className="text-stone-300">•</span>
           <span className="capitalize">{van.type}</span>
+          {builder && (
+            <>
+              <span className="text-stone-300">•</span>
+              <Link href={`/builders/${builder.slug}`} className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline"><Hammer className="h-4 w-4" />Built by {builder.name}</Link>
+            </>
+          )}
+          {!van.forRent && <span className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-bold text-violet-700 ring-1 ring-violet-100">Showcase build · not for rent</span>}
         </p>
       </div>
 
@@ -127,12 +137,30 @@ export default async function VanPage({
 
       <div className="grid gap-10 lg:grid-cols-[1fr_400px] lg:gap-16">
         <div className="space-y-10">
-          <section className="flex items-center gap-4 border-b border-stone-200 pb-8">
-            <Avatar name={hostName} size="lg" />
-            <div>
-              <p className="font-display text-xl font-bold">Hosted by {hostName}</p>
-              <p className="text-sm text-stone-500">{[van.make, van.model].filter(Boolean).join(" ")}{van.year ? ` · ${van.year}` : ""}</p>
-            </div>
+          <section className="flex flex-wrap items-center gap-4 border-b border-stone-200 pb-8">
+            {van.forRent || !builder ? (
+              <>
+                <Avatar name={hostName} size="lg" />
+                <div className="flex-1">
+                  <p className="font-display text-xl font-bold">Hosted by {hostName}</p>
+                  <p className="text-sm text-stone-500">{[van.make, van.model].filter(Boolean).join(" ")}{van.year ? ` · ${van.year}` : ""}</p>
+                </div>
+              </>
+            ) : (
+              <>
+                <span className="grid h-14 w-14 place-items-center rounded-full bg-ink-900 text-white"><Hammer className="h-6 w-6" /></span>
+                <div className="flex-1">
+                  <p className="font-display text-xl font-bold">Built by <Link href={`/builders/${builder.slug}`} className="hover:text-brand-600">{builder.name}</Link></p>
+                  <p className="text-sm text-stone-500">{[van.make, van.model].filter(Boolean).join(" ")}{van.year ? ` · ${van.year}` : ""} · {builder.city}</p>
+                </div>
+              </>
+            )}
+            {builder && van.forRent && (
+              <Link href={`/builders/${builder.slug}`} className="inline-flex items-center gap-2 rounded-2xl bg-stone-50 px-3 py-2 text-sm ring-1 ring-stone-200 transition hover:ring-stone-900">
+                <Hammer className="h-4 w-4 text-brand-500" /> <span>Built by <b>{builder.name}</b></span>
+                {builder.verified && <BadgeCheck className="h-4 w-4 text-forest-600" />}
+              </Link>
+            )}
           </section>
 
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -197,7 +225,7 @@ export default async function VanPage({
             </section>
           )}
 
-          <section className="bg-night relative overflow-hidden rounded-3xl p-6 text-white sm:p-8">
+          {van.forRent && <section className="bg-night relative overflow-hidden rounded-3xl p-6 text-white sm:p-8">
             <IndianRupee className="absolute -right-6 -bottom-8 h-40 w-40 text-white/5" />
             <div className="relative flex flex-wrap items-center justify-between gap-5">
               <div className="max-w-md">
@@ -213,9 +241,9 @@ export default async function VanPage({
                 <a href="/login" className="btn">Log in to message</a>
               ) : null}
             </div>
-          </section>
+          </section>}
 
-          <section id="reviews" className="scroll-mt-24 space-y-5">
+          {(van.forRent || reviews.length > 0) && <section id="reviews" className="scroll-mt-24 space-y-5">
             <h2 className="section-title flex items-center gap-2">
               {rating ? <><Star className="h-6 w-6 fill-current" /> {rating.toFixed(1)} · {reviews.length} review{reviews.length === 1 ? "" : "s"}</> : "Reviews"}
             </h2>
@@ -245,7 +273,7 @@ export default async function VanPage({
                 ))}
               </ul>
             )}
-          </section>
+          </section>}
 
           {circuitsNear.length > 0 && (
             <section className="space-y-3">
@@ -273,7 +301,20 @@ export default async function VanPage({
           )}
         </div>
 
-        <aside className="lg:sticky lg:top-24 lg:self-start">
+        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+          {!van.forRent ? (
+            <div className="card space-y-4">
+              <p className="eyebrow">Showcase build</p>
+              <p className="font-display text-2xl font-extrabold leading-tight">Want a van like this?</p>
+              <p className="text-sm text-stone-600">
+                This one isn&apos;t up for rent. {builder ? <>{builder.name} can build you one like it, on your vehicle or one they source.</> : null}
+              </p>
+              {builder && user?.id !== builder.ownerId && quoteHref && (
+                <Link href={quoteHref} className="btn w-full py-3"><MessageSquareQuote className="h-5 w-5" /> Get a quote for one like this</Link>
+              )}
+              {builder && <Link href={`/builders/${builder.slug}`} className="btn-outline w-full">See {builder.name}&apos;s other builds</Link>}
+            </div>
+          ) : (<>
           <BookingWidget
             vanId={van.id}
             listedPrice={van.pricePerDay}
@@ -287,7 +328,14 @@ export default async function VanPage({
             today={today}
             canBook={isRenter}
           />
-          <p className="mt-3 text-center text-xs text-stone-400">Listed at {inr(van.pricePerDay)}/day</p>
+          <p className="text-center text-xs text-stone-400">Listed at {inr(van.pricePerDay)}/day</p>
+          {builder && quoteHref && user?.id !== builder.ownerId && (
+            <Link href={quoteHref} className="flex items-center gap-3 rounded-2xl bg-white p-4 text-sm ring-1 ring-stone-900/[0.06] transition hover:ring-stone-900">
+              <MessageSquareQuote className="h-5 w-5 shrink-0 text-brand-500" />
+              <span>Love this van? <b>Get a quote from {builder.name}</b> to build your own.</span>
+            </Link>
+          )}
+          </>)}
         </aside>
       </div>
     </div>

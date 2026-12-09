@@ -128,6 +128,24 @@ into a section on `/host/vans/:id/photos` (linked from the dashboard and the van
 - Distances to vans are as the crow flies, from a small city table in `lib/places.ts`. Add a city there when a
   host lists a van somewhere new.
 
+## Builders and quotes
+
+- **Directory** (`/builders`): campervan builders (workshops that convert vans) with photos, YouTube build tours,
+  services, base vehicles, price range and build time. Filter by city, service or vehicle. Profiles at `/builders/:slug`.
+- **Join** (`/builders/join`, the link for builder outreach): a pitch page; "List my workshop" goes through
+  login/sign-up (the "Build vans" option is pre-picked) and back to the profile form. Any account can own one
+  workshop (`builders.owner_id`), so a host who also builds keeps their host role.
+- **Quotes**: `/builders/:slug/quote` sends a request (base vehicle, budget, beds, timeline, details). Builder and
+  customer then talk at `/quotes/:id`; the builder can attach a price and weeks (status new → quoted), the customer
+  accepts or declines, either side can close. Phone numbers are swapped once a quote is accepted.
+  Builders see requests on `/workshop` (nav badge for unread); customers on `/quotes`.
+- **Builders' vans**: builders add vans they built through the normal listing flow (`/host/vans/new`, with the
+  AI video builder), each with its own `/vans/:id` page. `vans.builder_id` credits the workshop; `vans.for_rent = false`
+  makes it a showcase build (hidden from rental search, no booking widget, "Get a quote for one like this" instead).
+  Hosts can credit a builder when they list a van. Hosts and builders both pass `requireHost()`.
+- Not built yet: WhatsApp/email alerts for new requests (needs a Meta template), admin tool to tick `verified`.
+- `/api/auth/next?to=/path` remembers a page and sends people to log in; after login they land back there.
+
 ## Where things live
 
 | Path | What |
@@ -145,6 +163,8 @@ into a section on `/host/vans/:id/photos` (linked from the dashboard and the van
 | `app/vans/[id]` | Van page with gallery, specs, facilities, reviews and booking widget |
 | `lib/community.ts`, `app/community-actions.ts` | Circuits, check-ins, badges, stories: queries and writes |
 | `scripts/circuits-data.ts`, `scripts/stories-data.ts` | Seeded circuits, places and sample stories |
+| `lib/builders.ts`, `lib/builder-queries.ts`, `app/builder-actions.ts` | Builder services/vehicles, queries, profile and quote actions |
+| `scripts/builders-data.ts` | Seeded (made-up) builders; demo builder logins appear on /login |
 | `app/messages` | Inbox and chat with price offers (accepted offer is used when the renter books) |
 
 Uploads are stored in `data/uploads` and served by `app/api/uploads/[name]`.

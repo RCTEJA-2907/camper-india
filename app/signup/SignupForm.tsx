@@ -3,7 +3,7 @@ import { useActionState } from "react";
 import { Loader2 } from "lucide-react";
 import { completeSignup, type SignupState } from "../login/actions";
 
-export function SignupForm({ name, email, askPhone }: { name?: string; email?: string; askPhone?: boolean }) {
+export function SignupForm({ name, email, askPhone, defaultRole = "renter" }: { name?: string; email?: string; askPhone?: boolean; defaultRole?: "renter" | "host" | "builder" }) {
   const [state, action, pending] = useActionState(completeSignup, {} as SignupState);
   return (
     <form action={action} className="space-y-3">
@@ -25,10 +25,10 @@ export function SignupForm({ name, email, askPhone }: { name?: string; email?: s
       )}
       <fieldset>
         <span className="label">I want to</span>
-        <div className="grid grid-cols-2 gap-3">
-          {([["renter", "Rent a van", "Find your next road trip"], ["host", "List my van", "Earn when you're not using it"]] as const).map(([v, t, d], i) => (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {([["renter", "Rent a van", "Find your next road trip"], ["host", "List my van", "Earn when you're not using it"], ["builder", "Build vans", "Get quote requests for your workshop"]] as const).map(([v, t, d]) => (
             <label key={v} className="cursor-pointer rounded-2xl p-4 ring-1 ring-stone-200 transition hover:ring-stone-400 has-[:checked]:bg-brand-50 has-[:checked]:ring-2 has-[:checked]:ring-brand-500">
-              <input type="radio" name="role" value={v} defaultChecked={i === 0} className="sr-only" />
+              <input type="radio" name="role" value={v} defaultChecked={v === defaultRole} className="sr-only" />
               <span className="block font-bold">{t}</span>
               <span className="block text-xs text-stone-500">{d}</span>
             </label>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
-import { requireUser } from "@/lib/auth";
+import { requireHost } from "@/lib/auth";
 import { db, schema } from "@/lib/db";
 import { SECTIONS, SECTION_LABEL } from "@/lib/sections";
 import { addPhotos, updatePhotos } from "@/app/actions";
@@ -17,7 +17,7 @@ export default async function VanPhotos({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const host = await requireUser("host");
+  const host = await requireHost();
   const van = await db.query.vans.findFirst({ where: and(eq(schema.vans.id, Number((await params).id)), eq(schema.vans.hostId, host.id)) });
   if (!van) notFound();
   const sp = await searchParams;

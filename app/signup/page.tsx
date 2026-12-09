@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
-import { getPendingSignup } from "@/lib/auth/session";
+import { getPendingSignup, peekNext } from "@/lib/auth/session";
 import { formatPhone } from "@/lib/phone";
 import { changeSignupPhone } from "../login/actions";
 import { phoneVerificationRequired } from "@/lib/auth/config";
@@ -18,6 +18,8 @@ export default async function Signup() {
   // With phone verification switched off, Google sign-ups go straight to their details.
   const skipPhone = !p.phone && p.via === "google" && !phoneVerificationRequired();
   const step = p.phone || skipPhone ? 2 : 1;
+  // Came from "List your workshop": pick the builder option for them.
+  const defaultRole = (await peekNext())?.startsWith("/builders/join") ? "builder" : "renter";
 
   return (
     <AuthShell
@@ -45,7 +47,7 @@ export default async function Signup() {
       )}
 
       {skipPhone ? (
-        <SignupForm name={p.name} email={p.email} askPhone />
+        <SignupForm name={p.name} email={p.email} askPhone defaultRole={defaultRole} />
       ) : step === 1 ? (
         <div className="space-y-3">
           <p className="text-sm text-stone-600">Every Camper India account needs a mobile number. We&apos;ll send a code on WhatsApp to confirm it&apos;s yours.</p>
@@ -58,7 +60,7 @@ export default async function Signup() {
             <span className="flex-1 text-sm"><span className="font-bold">{formatPhone(p.phone!)}</span> <span className="text-stone-500">verified</span></span>
             <button className="cursor-pointer text-sm font-semibold text-stone-600 hover:text-stone-900">Change</button>
           </form>
-          <SignupForm name={p.name} email={p.email} />
+          <SignupForm name={p.name} email={p.email} defaultRole={defaultRole} />
         </div>
       )}
     </AuthShell>

@@ -24,3 +24,8 @@ export interface CalendarRange {
 export type Circuit = typeof s.circuits.$inferSelect;
 export type Place = typeof s.places.$inferSelect;
 export type Story = typeof s.stories.$inferSelect;
+export type Builder = typeof s.builders.$inferSelect;
+export type BuilderMedia = typeof s.builderMedia.$inferSelect;
+export type QuoteRequest = typeof s.quoteRequests.$inferSelect;
+export type QuoteStatus = QuoteRequest["status"];
+export type QuoteMessage = typeof s.quoteMessages.$inferSelect;

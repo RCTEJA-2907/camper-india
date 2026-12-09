@@ -6,7 +6,8 @@ import { db, schema } from "@/lib/db";
 import { normalizePhone } from "@/lib/phone";
 import { sendOtp, verifyOtp } from "@/lib/auth/otp";
 import { getPendingSignup, setPendingSignup, setSession } from "@/lib/auth/session";
-import { homeFor, signInWithGoogle } from "@/lib/auth/signin";
+import { signInWithGoogle } from "@/lib/auth/signin";
+import { landingFor } from "@/lib/auth/session";
 import { googleMode, phoneVerificationRequired } from "@/lib/auth/config";
 
 const { users } = schema;
@@ -31,7 +32,7 @@ export async function verifyLoginCode(prev: CodeState, fd: FormData): Promise<Co
   const user = await db.query.users.findFirst({ where: eq(users.phone, phone) });
   if (user) {
     await setSession(user.id);
-    redirect(homeFor(user));
+    redirect(await landingFor(user));
   }
   await setPendingSignup({ via: "whatsapp", phone });
   redirect("/signup");
@@ -59,7 +60,7 @@ export async function verifySignupPhone(prev: CodeState, fd: FormData): Promise<
         .where(eq(users.id, existing.id));
     }
     await setSession(existing.id);
-    redirect(homeFor(existing));
+    redirect(await landingFor(existing));
   }
   await setPendingSignup({ ...pending, phone });
   redirect("/signup");
@@ -90,7 +91,7 @@ export async function completeSignup(_prev: SignupState, fd: FormData): Promise<
   }
   const name = str(fd, "name");
   if (!name) return { error: "Tell us your name." };
-  const role = str(fd, "role") === "host" ? "host" : "renter";
+  const role = (["host", "builder"] as const).find((r) => r === str(fd, "role")) ?? "renter";
   // Google sign-ups keep their Google email; WhatsApp sign-ups may add one.
   const email = pending.email ?? (str(fd, "email").toLowerCase() || null);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "That email doesn't look right." };
@@ -114,7 +115,7 @@ export async function completeSignup(_prev: SignupState, fd: FormData): Promise<
     .returning();
   if (!u) return { error: "An account with this phone number or email already exists. Log in instead." };
   await setSession(u.id);
-  redirect(homeFor(u));
+  redirect(await landingFor(u));
 }
 
 /** Development stand-in for Google when GOOGLE_CLIENT_ID isn't set. */
