@@ -6,21 +6,19 @@ import { db, schema } from "@/lib/db";
 import { SECTIONS, SECTION_LABEL } from "@/lib/sections";
 import { addPhotos, updatePhotos } from "@/app/actions";
 import { MediaItem } from "@/app/components/Media";
-import { ArrowLeft, Check, ImagePlus } from "lucide-react";
+import { ArrowLeft, ImagePlus } from "lucide-react";
+import { SubmitButton } from "@/app/components/forms";
 
 export const dynamic = "force-dynamic";
 
 export default async function VanPhotos({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const host = await requireHost();
   const van = await db.query.vans.findFirst({ where: and(eq(schema.vans.id, Number((await params).id)), eq(schema.vans.hostId, host.id)) });
   if (!van) notFound();
-  const sp = await searchParams;
   const media = await db.select().from(schema.vanMedia).where(eq(schema.vanMedia.vanId, van.id)).orderBy(asc(schema.vanMedia.sort));
   const images = media.filter((m) => m.kind === "image");
   const coverId = images[0]?.id;
@@ -36,12 +34,6 @@ export default async function VanPhotos({
         <p className="text-stone-500">Renters browse your van part by part. Put each photo in the section it shows and add a short caption.</p>
         <Link href={`/vans/${van.id}`} className="text-sm font-semibold text-brand-600 hover:underline">See how renters see it →</Link>
       </div>
-
-      {(sp.saved || sp.added) && (
-        <p className="flex items-center gap-2 rounded-2xl bg-forest-50 px-5 py-3 text-sm font-semibold text-forest-800 ring-1 ring-forest-100">
-          <Check className="h-4 w-4" /> {sp.added ? `Added ${sp.added} photo${sp.added === "1" ? "" : "s"}.` : "Photos saved."}
-        </p>
-      )}
 
       <div className="flex flex-wrap gap-2 text-sm">
         {counts.map((c) => (
@@ -81,7 +73,7 @@ export default async function VanPhotos({
               </li>
             ))}
           </ul>
-          {media.length > 0 && <button className="btn w-full">Save photos</button>}
+          {media.length > 0 && <SubmitButton className="btn w-full">Save photos</SubmitButton>}
         </form>
 
         <aside>
@@ -98,7 +90,7 @@ export default async function VanPhotos({
               <input name="caption" maxLength={80} className="input" placeholder="Applies to every photo you add now" />
             </label>
             <input name="photos" type="file" multiple required accept="image/*,video/*" className="block max-w-full text-sm file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-ink-900 file:px-4 file:py-2 file:text-sm file:font-bold file:text-white" />
-            <button className="btn w-full">Upload</button>
+            <SubmitButton className="btn w-full" pendingText="Uploading…">Upload</SubmitButton>
           </form>
         </aside>
       </div>

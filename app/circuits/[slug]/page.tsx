@@ -11,6 +11,7 @@ import { PlaceKindIcon } from "@/app/components/PlaceKindIcon";
 import { RouteMap } from "@/app/components/RouteMap";
 import { StoryCard } from "@/app/components/StoryCard";
 import { VanCard } from "@/app/components/VanCard";
+import { SubmitButton } from "@/app/components/forms";
 
 export const dynamic = "force-dynamic";
 
@@ -74,12 +75,12 @@ export default async function CircuitPage({ params, searchParams }: { params: Pr
                 <span className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-ink-900">
                   <Check className="h-4 w-4 text-forest-600" /> Following · {done}/{stops.length} stops
                 </span>
-                <button className="cursor-pointer text-sm font-semibold text-white/70 hover:text-white hover:underline">Stop following</button>
+                <SubmitButton className="cursor-pointer text-sm font-semibold text-white/70 hover:text-white hover:underline" pendingText="Stopping…">Stop following</SubmitButton>
               </form>
             ) : (
               <form action={followCircuit}>
                 <input type="hidden" name="slug" value={c.slug} />
-                <button className="btn">Follow this circuit</button>
+                <SubmitButton pendingText="Following…">Follow this circuit</SubmitButton>
               </form>
             )}
             {first && (
@@ -139,14 +140,15 @@ export default async function CircuitPage({ params, searchParams }: { params: Pr
                         <form action={toggleCheckin}>
                           <input type="hidden" name="slug" value={c.slug} />
                           <input type="hidden" name="placeId" value={s.place.id} />
-                          <button
+                          <SubmitButton
                             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-bold transition ${
                               visited ? "bg-forest-50 text-forest-700 ring-1 ring-forest-100 hover:bg-forest-100" : "bg-ink-900 text-white hover:bg-ink-700"
                             }`}
                             title={visited ? "Undo check-in" : "Check in at this stop"}
+                            pendingText={visited ? "Removing…" : "Checking in…"}
                           >
                             <Check className="h-4 w-4" /> {visited ? "Visited" : "I've been here"}
-                          </button>
+                          </SubmitButton>
                         </form>
                       ) : (
                         <Link href="/login" className="chip">Log in to check in</Link>

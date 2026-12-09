@@ -4,6 +4,7 @@ import { db, schema } from "../db";
 import type { User } from "../types";
 import type { GoogleProfile } from "./google";
 import { homeFor, landingFor, setPendingSignup, setSession } from "./session";
+import { flash } from "../flash";
 
 const { users } = schema;
 
@@ -27,6 +28,7 @@ export async function signInWithGoogle(p: GoogleProfile): Promise<string> {
   }
   if (user) {
     await setSession(user.id);
+    await flash(`Welcome back, ${user.name.split(" ")[0]}`);
     return landingFor(user);
   }
   await setPendingSignup({

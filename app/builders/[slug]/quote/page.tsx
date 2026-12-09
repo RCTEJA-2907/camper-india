@@ -1,30 +1,32 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, MapPin, Send } from "lucide-react";
+import { and, eq, inArray } from "drizzle-orm";
+import { db, schema } from "@/lib/db";
+import { ArrowLeft, ArrowRight, MapPin, MessageSquareQuote, Send } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { getBuilderBySlug } from "@/lib/builder-queries";
 import { BASE_VEHICLES, BUDGETS, BUILDER_SERVICES, TIMELINES, lakh, priceRange } from "@/lib/builders";
 import { formatPhone } from "@/lib/phone";
 import { requestQuote } from "@/app/builder-actions";
+import { ActionForm, FormError, SubmitButton } from "@/app/components/forms";
 import { listVans } from "@/lib/queries";
 import { VEHICLE_LABEL } from "@/lib/builders";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Get a quote · Camper India" };
 
-const ERRORS: Record<string, string> = {
-  vehicle: "Pick the vehicle you want built on.",
-  details: "Tell the builder a bit more about your plan (a couple of sentences).",
-  phone: "That mobile number doesn't look right. Try 98765 43210.",
-};
-
-export default async function QuotePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; van?: string }> }) {
+export default async function QuotePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ van?: string }> }) {
   const { slug } = await params;
   const user = await requireUser(undefined, `/builders/${slug}/quote`);
   const b = await getBuilderBySlug(slug);
   if (!b) notFound();
   if (b.ownerId === user.id) redirect(`/builders/${slug}`);
-  const { error, van: vanParam } = await searchParams;
+  const { van: vanParam } = await searchParams;
+  // One open request per builder (requestQuote enforces it too): say so before they fill the form in.
+  const open = await db.query.quoteRequests.findFirst({
+    where: and(eq(schema.quoteRequests.builderId, b.id), eq(schema.quoteRequests.requesterId, user.id), inArray(schema.quoteRequests.status, ["new", "quoted"])),
+    columns: { id: true },
+  });
   const like = vanParam ? (await listVans({ builderId: b.id })).find((v) => v.id === Number(vanParam)) : undefined;
   const cover = b.coverUrl ?? b.media[0]?.url;
   const phone = user.phone ?? user.unverifiedPhone;
@@ -48,7 +50,14 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         </div>
       </div>
 
-      <form action={requestQuote} className="card space-y-7">
+      {open ? (
+        <div className="card flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+          <MessageSquareQuote className="h-8 w-8 shrink-0 text-brand-500" />
+          <p className="flex-1 text-stone-700">You already have an open quote request with <b>{b.name}</b>. Carry on the conversation there, or close it to start a new one.</p>
+          <Link href={`/quotes/${open.id}`} className="btn">Open the conversation <ArrowRight className="h-4 w-4" /></Link>
+        </div>
+      ) : (
+      <ActionForm action={requestQuote} className="card space-y-7">
         <input type="hidden" name="slug" value={b.slug} />
         {like && (
           <div className="flex items-center gap-3 rounded-2xl bg-brand-50 p-3 ring-1 ring-brand-100">
@@ -137,11 +146,12 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           <span className="mt-1 block text-xs text-stone-500">Shared only with {b.name}, so they can call you about the quote.</span>
         </label>
 
-        {error && ERRORS[error] && <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 ring-1 ring-rose-100">{ERRORS[error]}</p>}
+        <FormError />
 
-        <button className="btn w-full py-3.5 text-base"><Send className="h-5 w-5" /> Send quote request</button>
+        <SubmitButton className="btn w-full py-3.5 text-base" pendingText="Sending your request…"><Send className="h-5 w-5" /> Send quote request</SubmitButton>
         <p className="text-center text-xs text-stone-500">Free and no obligation. You&apos;ll chat with {b.name} on Camper India.</p>
-      </form>
+      </ActionForm>
+      )}
     </div>
   );
 }

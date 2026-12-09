@@ -3,19 +3,13 @@ import type { Builder, BuilderMedia } from "@/lib/types";
 import { BASE_VEHICLES, BUILDER_SERVICES } from "@/lib/builders";
 import { formatPhone } from "@/lib/phone";
 import { saveBuilder } from "@/app/builder-actions";
-
-const ERRORS: Record<string, string> = {
-  name: "Add your workshop name and city.",
-  phone: "That mobile number doesn't look right. Try 98765 43210.",
-  services: "Tick at least one thing you build.",
-  video: "One of the video links isn't a YouTube link we can read.",
-};
+import { ActionForm, FormError, SubmitButton } from "@/app/components/forms";
 
 /** Workshop profile: used to join (/builders/join) and to edit (/workshop/profile). */
-export function BuilderForm({ b, media = [], phone, city, error }: { b?: Builder | null; media?: BuilderMedia[]; phone?: string | null; city?: string | null; error?: string }) {
+export function BuilderForm({ b, media = [], phone, city }: { b?: Builder | null; media?: BuilderMedia[]; phone?: string | null; city?: string | null }) {
   const p = b?.phone ?? phone;
   return (
-    <form action={saveBuilder} className="space-y-8">
+    <ActionForm action={saveBuilder} className="space-y-8">
       <section className="card space-y-4">
         <h2 className="section-title">Your workshop</h2>
         <label className="block">
@@ -108,8 +102,10 @@ export function BuilderForm({ b, media = [], phone, city, error }: { b?: Builder
         </div>
       </section>
 
-      {error && ERRORS[error] && <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 ring-1 ring-rose-100">{ERRORS[error]}</p>}
-      <button className="btn w-full py-3.5 text-base"><Save className="h-5 w-5" /> {b ? "Save changes" : "Publish my workshop"}</button>
-    </form>
+      <FormError />
+      <SubmitButton className="btn w-full py-3.5 text-base" pendingText={b ? "Saving your workshop…" : "Publishing your workshop…"}>
+        <Save className="h-5 w-5" /> {b ? "Save changes" : "Publish my workshop"}
+      </SubmitButton>
+    </ActionForm>
   );
 }

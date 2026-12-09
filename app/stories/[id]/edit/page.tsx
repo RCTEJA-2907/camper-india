@@ -4,7 +4,7 @@ import { youtubeWatch } from "@/lib/youtube";
 import { StoryForm } from "../../StoryForm";
 import { storyById, storyFormChoices } from "../../form-data";
 
-export default async function EditStory({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function EditStory({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const id = Number((await params).id);
   const story = Number.isInteger(id) && id > 0 ? await storyById(id) : null;
@@ -15,7 +15,6 @@ export default async function EditStory({ params, searchParams }: { params: Prom
     <div className="space-y-6">
       <h1 className="text-3xl font-extrabold">Edit story</h1>
       <StoryForm
-        error={(await searchParams).error}
         circuits={circuits}
         vans={vans}
         initial={{

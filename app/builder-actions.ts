@@ -12,6 +12,9 @@ import { normalizePhone } from "@/lib/phone";
 import { youtubeId } from "@/lib/youtube";
 import { BASE_VEHICLES, BUILDER_SERVICES, TIMELINES, instagramHandle, lakh, slugify, websiteUrl } from "@/lib/builders";
 import { builderOf } from "@/lib/builder-queries";
+import { authConfig } from "@/lib/auth/config";
+import { flash } from "@/lib/flash";
+import type { ActionResult } from "@/lib/flash-shared";
 
 const { builders, builderMedia, quoteRequests, quoteMessages } = schema;
 
@@ -47,22 +50,21 @@ async function freeSlug(base: string) {
 // ---------- builder profile ----------
 
 /** Create or update the signed-in person's workshop profile (from /builders/join and /workshop/profile). */
-export async function saveBuilder(fd: FormData) {
+export async function saveBuilder(fd: FormData): Promise<ActionResult> {
   const user = await requireUser(undefined, "/builders/join");
   const existing = await builderOf(user.id);
-  const back = existing ? "/workshop/profile" : "/builders/join";
 
   const name = str(fd, "name", 80);
   const city = str(fd, "city", 60);
-  if (name.length < 2 || !city) redirect(`${back}?error=name`);
+  if (name.length < 2 || !city) return { error: "Add your workshop name and city." };
   const phoneRaw = str(fd, "phone", 30);
   const phone = phoneRaw ? normalizePhone(phoneRaw) : null;
-  if (phoneRaw && !phone) redirect(`${back}?error=phone`);
+  if (phoneRaw && !phone) return { error: "That mobile number doesn't look right. Try 98765 43210." };
   const services = fd.getAll("services").map(String).filter((k) => SERVICE_KEYS.has(k));
-  if (!services.length) redirect(`${back}?error=services`);
+  if (!services.length) return { error: "Tick at least one thing you build." };
   const videoLines = str(fd, "videos").split(/[\n,\s]+/).filter(Boolean);
   const videoIds = [...new Set(videoLines.map(youtubeId))];
-  if (videoIds.includes(null)) redirect(`${back}?error=video`);
+  if (videoIds.includes(null)) return { error: "One of the video links isn't a YouTube link we can read." };
   let priceFrom = int(fd, "price_from");
   let priceTo = int(fd, "price_to");
   if (priceFrom && priceTo && priceFrom > priceTo) [priceFrom, priceTo] = [priceTo, priceFrom];
@@ -89,11 +91,13 @@ export async function saveBuilder(fd: FormData) {
   };
 
   let builderId: number;
+  let slug: string;
   if (existing) {
     await db.update(builders).set(values).where(eq(builders.id, existing.id));
     builderId = existing.id;
+    slug = existing.slug;
   } else {
-    const slug = await freeSlug(slugify(name));
+    slug = await freeSlug(slugify(name));
     [{ id: builderId }] = await db.insert(builders).values({ ...values, ownerId: user.id, slug }).returning({ id: builders.id });
   }
 
@@ -115,35 +119,45 @@ export async function saveBuilder(fd: FormData) {
     if (url) added.push({ builderId, url, sort: kept.length + added.length });
   }
   if (added.length) await db.insert(builderMedia).values(added);
+  const skipped = fd.getAll("photos").filter((f) => typeof f !== "string" && f.size > 0).length - added.length;
 
   revalidatePath("/builders");
-  redirect(existing ? "/workshop?saved=1" : "/workshop?welcome=1");
+  revalidatePath(`/builders/${slug}`);
+  revalidatePath("/workshop");
+  // Land on the public page, so they see exactly what customers see.
+  const publicUrl = `${new URL(authConfig.appUrl).host}/builders/${slug}`;
+  const note = skipped > 0 ? ` ${skipped} photo${skipped > 1 ? "s were" : " was"} skipped (only JPG, PNG, WebP or GIF up to 15 MB, ${MAX_PHOTOS} in all).` : "";
+  if (existing) await flash("Workshop profile saved", { detail: `This is your public page.${note}`, href: "/workshop", cta: "Back to your dashboard" });
+  else await flash("Your workshop is live on Camper India!", { detail: `Share ${publicUrl} on Instagram and WhatsApp so people can request quotes.${note}`, href: "/workshop", cta: "Go to your dashboard" });
+  redirect(`/builders/${slug}`);
 }
 
 // ---------- quote requests ----------
 
 /** Someone asks a builder for a quote. Opens the quote's page, where the two can talk. */
-export async function requestQuote(fd: FormData) {
+export async function requestQuote(fd: FormData): Promise<ActionResult> {
   const slug = str(fd, "slug", 80);
   const user = await requireUser(undefined, `/builders/${slug}/quote`);
   const b = await db.query.builders.findFirst({ where: eq(builders.slug, slug) });
   if (!b) redirect("/builders");
   if (b.ownerId === user.id) redirect(`/builders/${slug}`);
-  const back = `/builders/${slug}/quote`;
 
   // One open request per builder: send them to the conversation they already have.
   const open = await db.query.quoteRequests.findFirst({
     where: and(eq(quoteRequests.builderId, b.id), eq(quoteRequests.requesterId, user.id), inArray(quoteRequests.status, ["new", "quoted"])),
   });
-  if (open) redirect(`/quotes/${open.id}`);
+  if (open) {
+    await flash(`You already have an open request with ${b.name}`, { kind: "info", detail: "Carry on the conversation here." });
+    redirect(`/quotes/${open.id}`);
+  }
 
   const baseVehicle = str(fd, "base_vehicle");
-  if (!VEHICLE_KEYS.has(baseVehicle)) redirect(`${back}?error=vehicle`);
+  if (!VEHICLE_KEYS.has(baseVehicle)) return { error: "Pick the vehicle you want built on." };
   const details = str(fd, "details", 4000);
-  if (details.length < 20) redirect(`${back}?error=details`);
+  if (details.length < 20) return { error: "Tell the builder a bit more about your plan (a couple of sentences)." };
   const phoneRaw = str(fd, "phone", 30);
   const contactPhone = phoneRaw ? normalizePhone(phoneRaw) : user.phone ?? null;
-  if (phoneRaw && !contactPhone) redirect(`${back}?error=phone`);
+  if (phoneRaw && !contactPhone) return { error: "That mobile number doesn't look right. Try 98765 43210." };
   const timeline = str(fd, "timeline");
   const sleeps = int(fd, "sleeps");
   const likeId = int(fd, "van_id");
@@ -168,7 +182,8 @@ export async function requestQuote(fd: FormData) {
     updatedAt: now,
   }).returning({ id: quoteRequests.id });
   revalidatePath("/workshop");
-  redirect(`/quotes/${q.id}?sent=1`);
+  await flash(`Quote request sent to ${b.name}`, { detail: "They'll reply here with questions or a price. Ask a couple more builders to compare." });
+  redirect(`/quotes/${q.id}`);
 }
 
 async function quoteForUser(id: number, userId: number) {
@@ -199,6 +214,7 @@ export async function sendQuoteMessage(fd: FormData) {
     ...(amount ? { status: "quoted" as const, quotedAmount: amount, quotedWeeks: weeks } : {}),
   }).where(eq(quoteRequests.id, q.id));
   revalidatePath(`/quotes/${q.id}`);
+  if (amount) await flash(`Quote of ${lakh(amount)} sent`, { detail: "They can accept or decline it from this conversation." });
   redirect(`/quotes/${q.id}#latest`);
 }
 
@@ -225,5 +241,10 @@ export async function respondToQuote(fd: FormData) {
     status, updatedAt: now, ...(q.isBuilder ? { builderSeenAt: now } : { requesterSeenAt: now }),
   }).where(eq(quoteRequests.id, q.id));
   revalidatePath(`/quotes/${q.id}`);
+  revalidatePath("/workshop");
+  await flash(
+    status === "accepted" ? "Quote accepted" : status === "declined" ? "Quote declined" : "Request closed",
+    status === "accepted" ? { detail: "Talk to the builder directly to plan the build and the deposit." } : {},
+  );
   redirect(`/quotes/${q.id}#latest`);
 }

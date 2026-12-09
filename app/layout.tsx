@@ -9,6 +9,7 @@ import { logout } from "./actions";
 import { Avatar } from "./components/Avatar";
 import { Logo } from "./components/Logo";
 import { NavLink } from "./components/NavLink";
+import { Toaster } from "./components/Toaster";
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
 const bricolage = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage", display: "swap" });
@@ -65,6 +66,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-10">{children}</main>
+        <Toaster />
         <footer className="bg-night mt-16 text-white/70">
           <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:grid-cols-[2fr_1fr_1fr] sm:px-6">
             <div className="space-y-3">

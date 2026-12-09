@@ -19,11 +19,10 @@ const PERKS = [
   { icon: BadgeCheck, t: "A page that sells for you", d: "Your builds, videos and prices at camperindia.com/builders/your-name." },
 ];
 
-export default async function JoinBuilders({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function JoinBuilders() {
   const user = await currentUser();
   const mine = user ? await builderOf(user.id) : null;
   if (mine) redirect("/workshop");
-  const { error } = await searchParams;
 
   return (
     <div className="space-y-10">
@@ -65,7 +64,7 @@ export default async function JoinBuilders({ searchParams }: { searchParams: Pro
             <h2 className="mt-1 text-3xl font-extrabold">Set up your workshop page</h2>
             <p className="mt-1 text-stone-600">Only the name, city and what you build are needed now. You can add photos and prices any time.</p>
           </div>
-          <BuilderForm phone={user.phone ?? user.unverifiedPhone} city={user.city} error={error} />
+          <BuilderForm phone={user.phone ?? user.unverifiedPhone} city={user.city} />
         </section>
       ) : (
         <section className="card mx-auto flex max-w-3xl flex-col items-center gap-4 py-10 text-center">

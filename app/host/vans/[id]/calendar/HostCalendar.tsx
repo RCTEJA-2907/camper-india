@@ -1,18 +1,24 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { blockDates } from "@/app/actions";
+import { SubmitButton, useActionToast } from "@/app/components/forms";
 import { addMonths, fmtDate, monthStart } from "@/lib/dates";
 import type { CalendarRange } from "@/lib/types";
 import { Legend, MonthCalendar, MonthNav, rangeOn } from "@/app/components/MonthCalendar";
 
 export function HostCalendar({ vanId, ranges, today }: { vanId: number; ranges: CalendarRange[]; today: string }) {
   const router = useRouter();
-  const [state, action, pending] = useActionState(blockDates, undefined);
+  const [state, action] = useActionState(blockDates, undefined);
+  useActionToast(state);
   const [month, setMonth] = useState(monthStart(today));
   const [start, setStart] = useState("");
   const [end, setEnd] = useState(""); // inclusive last day
+  // Once the days are blocked, clear the selection so the calendar shows the new block.
+  useEffect(() => {
+    if (state?.ok) { setStart(""); setEnd(""); }
+  }, [state]);
 
   function click(d: string) {
     const r = rangeOn(ranges, d);
@@ -58,10 +64,9 @@ export function HostCalendar({ vanId, ranges, today }: { vanId: number; ranges: 
           )}
         </p>
         <input name="note" placeholder="Note, e.g. servicing" className="input w-52" />
-        <button className="btn" disabled={!start || pending}>Block dates</button>
+        <SubmitButton disabled={!start} pendingText="Blocking…">Block dates</SubmitButton>
         {start && <button type="button" className="btn-outline" onClick={() => { setStart(""); setEnd(""); }}>Clear</button>}
         {state?.error && <p className="w-full text-sm font-medium text-rose-600">{state.error}</p>}
-        {state?.ok && <p className="w-full text-sm font-medium text-forest-700">{state.ok}</p>}
       </form>
     </div>
   );

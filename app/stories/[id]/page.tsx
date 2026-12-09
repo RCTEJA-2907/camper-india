@@ -10,16 +10,16 @@ import { Avatar } from "@/app/components/Avatar";
 import { StoryCard, storyCover } from "@/app/components/StoryCard";
 import { VanCard } from "@/app/components/VanCard";
 import { YouTube } from "@/app/components/YouTube";
+import { SubmitButton } from "@/app/components/forms";
 
 export const dynamic = "force-dynamic";
 
 const monthLabel = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 
-export default async function StoryPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function StoryPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await currentUser();
   const data = await getStory(Number((await params).id), user?.id);
   if (!data) notFound();
-  const sp = await searchParams;
   const { story: s, author, circuit, van, cheers, cheered } = data;
   const mine = user?.id === s.authorId;
   const blocks = parseStory(s.body);
@@ -28,11 +28,6 @@ export default async function StoryPage({ params, searchParams }: { params: Prom
 
   return (
     <article className="space-y-10">
-      {sp.published && (
-        <p className="rounded-2xl bg-forest-50 px-5 py-3 text-sm font-semibold text-forest-800 ring-1 ring-forest-100">
-          Your story is live. Thanks for sharing the road with everyone!
-        </p>
-      )}
       <header className="mx-auto max-w-3xl space-y-5 text-center">
         {circuit && (
           <Link href={`/circuits/${circuit.slug}`} className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold tracking-wide text-brand-700 uppercase ring-1 ring-brand-100 hover:bg-brand-100">
@@ -58,7 +53,7 @@ export default async function StoryPage({ params, searchParams }: { params: Prom
             <Link href={`/stories/${s.id}/edit`} className="btn-outline !py-2"><Pencil className="h-4 w-4" /> Edit</Link>
             <form action={deleteStory}>
               <input type="hidden" name="storyId" value={s.id} />
-              <button className="btn-outline !py-2 hover:!border-rose-600 hover:!text-rose-600"><Trash2 className="h-4 w-4" /> Delete</button>
+              <SubmitButton className="btn-outline !py-2 hover:!border-rose-600 hover:!text-rose-600" pendingText="Deleting…" confirm="Delete this story? This can't be undone."><Trash2 className="h-4 w-4" /> Delete</SubmitButton>
             </form>
           </div>
         )}
