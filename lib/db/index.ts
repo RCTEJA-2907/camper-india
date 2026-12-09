@@ -1,4 +1,5 @@
 import "server-only";
+import net from "node:net";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
@@ -9,6 +10,10 @@ declare global {
   // eslint-disable-next-line no-var
   var __camperPool: Pool | undefined;
 }
+
+// Node gives each database address only 250 ms by default, too short when the database is far away
+// (see scripts/migrate.mjs). Applies to every connection this process makes.
+net.setDefaultAutoSelectFamilyAttemptTimeout(3000);
 
 // One pool per process (reused across hot reloads in dev).
 const pool = (globalThis.__camperPool ??= new Pool({
