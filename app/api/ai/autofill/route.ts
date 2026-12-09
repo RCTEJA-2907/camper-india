@@ -1,5 +1,5 @@
 import { analyzeVideo, type VideoSource } from "@/lib/ai/analyze";
-import { currentUser } from "@/lib/auth";
+import { canHost, currentUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -8,7 +8,7 @@ export const maxDuration = 300;
 // show progress: {"type":"step",...} lines, then {"type":"draft","draft":{...}} or {"type":"error",...}.
 export async function POST(req: Request) {
   const user = await currentUser();
-  if (user?.role !== "host") return Response.json({ error: "Hosts only" }, { status: 401 });
+  if (!(await canHost(user))) return Response.json({ error: "Hosts only" }, { status: 401 });
   const body = (await req.json()) as { url?: string; upload?: string; caption?: string };
   const source: VideoSource | null = body.upload
     ? { kind: "upload", name: body.upload }

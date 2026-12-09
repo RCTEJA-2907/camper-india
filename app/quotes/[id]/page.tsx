@@ -34,6 +34,7 @@ export default async function QuoteThread({ params, searchParams }: { params: Pr
   const openStatus = r.status === "new" || r.status === "quoted";
   const lastQuoteId = [...q.messages].reverse().find((m) => m.amount)?.id;
   const requesterPhone = r.contactPhone ?? q.requesterPhone ?? q.requesterUnverifiedPhone;
+  const likeVan = r.vanId ? await db.query.vans.findFirst({ where: eq(schema.vans.id, r.vanId), columns: { id: true, title: true } }) : null;
   const wa = (e164: string) => `https://wa.me/${e164.replace(/^\+/, "")}`;
 
   return (
@@ -140,6 +141,12 @@ export default async function QuoteThread({ params, searchParams }: { params: Pr
 
           <div className="card space-y-4">
             <p className="font-display text-lg font-bold">The request</p>
+            {likeVan && (
+              <Link href={`/vans/${likeVan.id}`} className="block rounded-xl bg-brand-50 px-3 py-2 text-sm ring-1 ring-brand-100 hover:ring-brand-400">
+                <span className="block text-xs font-bold tracking-wide text-brand-700 uppercase">Wants one like</span>
+                <span className="font-semibold">{likeVan.title}</span>
+              </Link>
+            )}
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
               <Item k="Base vehicle" v={VEHICLE_LABEL[r.baseVehicle] ?? r.baseVehicle} wide />
               <Item k="Vehicle" v={r.ownsVehicle ? "Already has it" : "Needs one"} />

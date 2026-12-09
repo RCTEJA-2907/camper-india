@@ -146,6 +146,8 @@ export async function requestQuote(fd: FormData) {
   if (phoneRaw && !contactPhone) redirect(`${back}?error=phone`);
   const timeline = str(fd, "timeline");
   const sleeps = int(fd, "sleeps");
+  const likeId = int(fd, "van_id");
+  const like = likeId ? await db.query.vans.findFirst({ where: and(eq(schema.vans.id, likeId), eq(schema.vans.builderId, b.id)) }) : null;
 
   const now = new Date().toISOString();
   const [q] = await db.insert(quoteRequests).values({
@@ -160,6 +162,7 @@ export async function requestQuote(fd: FormData) {
     city: str(fd, "city", 60) || user.city || "",
     details,
     contactPhone,
+    vanId: like?.id ?? null,
     requesterSeenAt: now,
     createdAt: now,
     updatedAt: now,

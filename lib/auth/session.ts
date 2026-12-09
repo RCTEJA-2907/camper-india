@@ -36,6 +36,20 @@ export async function requireUser(role?: User["role"], back?: string): Promise<U
   return u;
 }
 
+/** Can list and manage vans: hosts, and builders (who list the vans they built). */
+export async function canHost(u: User | null): Promise<boolean> {
+  if (!u) return false;
+  if (u.role === "host") return true;
+  return !!(await db.query.builders.findFirst({ where: eq(schema.builders.ownerId, u.id), columns: { id: true } }));
+}
+
+/** A host or a builder, or off to log in. */
+export async function requireHost(back?: string): Promise<User> {
+  const u = await requireUser(undefined, back);
+  if (!(await canHost(u))) redirect("/login?need=host");
+  return u;
+}
+
 /** Start a session. Only call from a server action or route handler. */
 export async function setSession(userId: number) {
   const token = crypto.randomBytes(32).toString("base64url");

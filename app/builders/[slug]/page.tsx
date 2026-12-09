@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BadgeCheck, CalendarClock, Check, Clock, Globe, Hammer, AtSign, MapPin, MessageSquareQuote, PencilLine, Truck, Wrench } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CalendarClock, Check, Clock, Globe, Hammer, AtSign, MapPin, MessageSquareQuote, PencilLine, Plus, Truck, Wrench } from "lucide-react";
 import { currentUser } from "@/lib/auth";
 import { getBuilderBySlug } from "@/lib/builder-queries";
+import { listVans } from "@/lib/queries";
+import { BuildVanCard } from "@/app/components/BuildVanCard";
 import { SERVICE_LABEL, VEHICLE_LABEL, priceRange } from "@/lib/builders";
 import { YouTube } from "@/app/components/YouTube";
 
@@ -16,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function BuilderPage({ params }: { params: Promise<{ slug: string }> }) {
   const b = await getBuilderBySlug((await params).slug);
   if (!b) notFound();
-  const user = await currentUser();
+  const [user, vans] = await Promise.all([currentUser(), listVans({ builderId: b.id })]);
   const own = user?.id === b.ownerId;
   const price = priceRange(b.priceFrom, b.priceTo);
   const photos = b.coverUrl ? [{ id: 0, url: b.coverUrl, caption: "" }, ...b.media] : b.media;
@@ -103,6 +105,22 @@ export default async function BuilderPage({ params }: { params: Promise<{ slug: 
               </div>
             )}
           </section>
+
+          {(vans.length > 0 || own) && (
+            <section className="space-y-4">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <h2 className="section-title">Vans they&apos;ve built <span className="font-sans text-base font-medium text-stone-400">{vans.length}</span></h2>
+                {own && <Link href="/host/vans/new" className="btn-outline py-2"><Plus className="h-4 w-4" /> Add a van you built</Link>}
+              </div>
+              {vans.length === 0 ? (
+                <p className="card text-sm text-stone-500">Add the vans you&apos;ve built, each with its own page, photos and video. Mark them for rent or showcase only.</p>
+              ) : (
+                <div className="grid gap-x-5 gap-y-8 sm:grid-cols-2">
+                  {vans.map((v) => <BuildVanCard key={v.id} van={v} />)}
+                </div>
+              )}
+            </section>
+          )}
 
           {b.videoIds.length > 0 && (
             <section className="space-y-4">

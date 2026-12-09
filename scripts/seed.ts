@@ -260,6 +260,36 @@ async function main() {
     })));
     builderIds.set(b.slug, { id: row.id, ownerId: owner.id });
   }
+  // Rental vans these workshops built, and vans the builders own: showcase builds and one for rent.
+  const credit: [number, string][] = [[0, "ghats-gears-campervans"], [1, "backwater-box-campers"], [2, "thar-nomad-coachworks"], [3, "tiffin-box-vans"], [4, "dhauladhar-overland-works"]];
+  for (const [vi, slug] of credit) await db.update(vans).set({ builderId: builderIds.get(slug)!.id }).where(sql`${vans.id} = ${vanRows[vi].id}`);
+  const builderVans = [
+    { slug: "ghats-gears-campervans", forRent: false, title: "Sahyadri Nomad: Traveller 3350 family build", city: "Pune", state: "Maharashtra", type: "campervan", make: "Force", model: "Traveller 3350", year: 2025, sleeps: 4, seats: 6, theme: "himalaya",
+      description: "Built for a family of four from Mumbai: fixed rear bed plus a dinette that turns into a second double, 400 Ah lithium with 600 W solar, 2 kW diesel heater, 80 L water with an outdoor shower and a walnut kitchen with a 65 L fridge. Ten weeks from go-ahead to hand-over, registered as a caravan.",
+      facilities: ["double_bed", "convertible_dinette", "kitchen", "stove", "fridge", "sink", "heater", "solar", "inverter", "charging", "awning"] },
+    { slug: "ghats-gears-campervans", forRent: true, title: "Ghats & Gears demo van: try before you build", city: "Pune", state: "Maharashtra", type: "campervan", make: "Tata", model: "Winger", year: 2024, sleeps: 2, seats: 4, theme: "kerala",
+      description: "Our own demo build. Rent it for a weekend in the Western Ghats before you decide on your own van; we take the rent off your build price if you go ahead with us.",
+      facilities: ["double_bed", "bedding", "kitchen", "stove", "fridge", "sink", "solar", "inverter", "charging"], price: 5200 },
+    { slug: "dhauladhar-overland-works", forRent: false, title: "Isuzu D-Max with removable camper box", city: "Dharamshala", state: "Himachal Pradesh", type: "4x4", make: "Isuzu", model: "D-Max V-Cross", year: 2024, sleeps: 2, seats: 4, theme: "ladakh",
+      description: "Aluminium camper box that comes off in 20 minutes, with a pop-top bed, 12 V compressor fridge, diesel heater and 200 Ah lithium. Built for a couple who drive to Ladakh every summer and use the pickup for work the rest of the year.",
+      facilities: ["pop_top", "bedding", "stove", "fridge", "heater", "inverter", "charging", "camping_gear"] },
+    { slug: "tiffin-box-vans", forRent: false, title: "Supro micro-camper for weekend getaways", city: "Bengaluru", state: "Karnataka", type: "campervan", make: "Mahindra", model: "Supro", year: 2023, sleeps: 2, seats: 2, theme: "goa",
+      description: "A tiny camper on a Supro van: full-width bed with storage under it, a pull-out kitchen at the back and a 1 kWh power station. Built in four weeks for under ₹3L.",
+      facilities: ["bedding", "stove", "fridge", "charging"] },
+  ];
+  for (const [i, bv] of builderVans.entries()) {
+    const b = builderIds.get(bv.slug)!;
+    const [row] = await db.insert(vans).values({
+      hostId: b.ownerId, builderId: b.id, forRent: bv.forRent, title: bv.title, description: bv.description, city: bv.city, state: bv.state,
+      type: bv.type as "campervan", make: bv.make, model: bv.model, year: bv.year, sleeps: bv.sleeps, seats: bv.seats, facilities: bv.facilities,
+      pricePerDay: bv.price ?? 0, kmPerDay: bv.forRent ? 250 : 0, extraKmRate: bv.forRent ? 12 : 0, deposit: bv.forRent ? 15000 : 0, minDays: 2,
+    }).returning();
+    await db.insert(vanMedia).values([
+      { vanId: row.id, kind: "image", url: scene(`build-van${i + 1}-outside`, "outside", THEMES[bv.theme]), sort: 0, section: "exterior", caption: "Outside view" },
+      { vanId: row.id, kind: "image", url: scene(`build-van${i + 1}-inside`, "inside", THEMES[bv.theme]), sort: 1, section: "living", caption: "Inside the build" },
+      { vanId: row.id, kind: "image", url: scene(`build-van${i + 1}-camp`, "camp", THEMES[bv.theme]), sort: 2, section: "outdoor", caption: "Camp set-up" },
+    ]);
+  }
   const at = (daysAgo: number, hm: string) => `${d(-daysAgo)} ${hm}:00+05:30`;
   async function quote(slug: string, requesterId: number, v: Partial<typeof quoteRequests.$inferInsert> & { details: string; baseVehicle: string },
     thread: { from: "builder" | "me"; body: string; amount?: number; weeks?: number; daysAgo: number; hm: string }[], daysAgo: number, seen = true) {

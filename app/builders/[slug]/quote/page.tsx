@@ -6,6 +6,8 @@ import { getBuilderBySlug } from "@/lib/builder-queries";
 import { BASE_VEHICLES, BUDGETS, BUILDER_SERVICES, TIMELINES, lakh, priceRange } from "@/lib/builders";
 import { formatPhone } from "@/lib/phone";
 import { requestQuote } from "@/app/builder-actions";
+import { listVans } from "@/lib/queries";
+import { VEHICLE_LABEL } from "@/lib/builders";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Get a quote · Camper India" };
@@ -16,13 +18,14 @@ const ERRORS: Record<string, string> = {
   phone: "That mobile number doesn't look right. Try 98765 43210.",
 };
 
-export default async function QuotePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string }> }) {
+export default async function QuotePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; van?: string }> }) {
   const { slug } = await params;
   const user = await requireUser(undefined, `/builders/${slug}/quote`);
   const b = await getBuilderBySlug(slug);
   if (!b) notFound();
   if (b.ownerId === user.id) redirect(`/builders/${slug}`);
-  const { error } = await searchParams;
+  const { error, van: vanParam } = await searchParams;
+  const like = vanParam ? (await listVans({ builderId: b.id })).find((v) => v.id === Number(vanParam)) : undefined;
   const cover = b.coverUrl ?? b.media[0]?.url;
   const phone = user.phone ?? user.unverifiedPhone;
   const price = priceRange(b.priceFrom, b.priceTo);
@@ -47,10 +50,17 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
 
       <form action={requestQuote} className="card space-y-7">
         <input type="hidden" name="slug" value={b.slug} />
+        {like && (
+          <div className="flex items-center gap-3 rounded-2xl bg-brand-50 p-3 ring-1 ring-brand-100">
+            <input type="hidden" name="van_id" value={like.id} />
+            {like.cover && <img src={like.cover} alt="" className="h-14 w-20 shrink-0 rounded-xl object-cover" />}
+            <p className="text-sm"><span className="block text-xs font-bold tracking-wide text-brand-700 uppercase">I want one like</span><span className="font-bold">{like.title}</span></p>
+          </div>
+        )}
 
         <fieldset className="space-y-3">
           <legend className="font-display text-lg font-bold">What should they build on?</legend>
-          <select name="base_vehicle" required defaultValue="" className="input">
+          <select name="base_vehicle" required defaultValue={like ? guessVehicle(`${like.make} ${like.model} ${like.type}`) : ""} className="input">
             <option value="" disabled>Choose a base vehicle</option>
             {BASE_VEHICLES.map((v) => (
               <option key={v.key} value={v.key}>{v.label}{b.baseVehicles.includes(v.key) ? " ✓" : ""}</option>
@@ -134,4 +144,15 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
       </form>
     </div>
   );
+}
+
+/** Pre-pick the base vehicle from the van they liked, e.g. "Force Traveller" → force_traveller. */
+function guessVehicle(s: string): string {
+  const t = s.toLowerCase();
+  const hit = Object.entries(VEHICLE_LABEL).find(([k, label]) => k !== "other" && label.toLowerCase().split(/[ /(,]+/).slice(0, 2).every((w) => t.includes(w)));
+  if (hit) return hit[0];
+  if (/d-max|hilux|scorpio|pickup|yodha/.test(t)) return "pickup";
+  if (t.includes("motorhome") || t.includes("eicher")) return "truck";
+  if (t.includes("thar") || t.includes("4x4")) return "suv";
+  return "";
 }

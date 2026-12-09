@@ -6,7 +6,7 @@ import { FACILITIES, FACILITY_GROUPS, VAN_TYPES } from "@/lib/facilities";
 import { inr, suggestPricing, type PricingSuggestion } from "@/lib/pricing";
 import type { ListingDraft } from "@/lib/ai-listing";
 import type { VanType } from "@/lib/types";
-import { ImagePlus, Lightbulb, Sparkles } from "lucide-react";
+import { Hammer, ImagePlus, Lightbulb, Sparkles } from "lucide-react";
 import { AiBuilder } from "./AiBuilder";
 import { SECTIONS } from "@/lib/sections";
 import type { Confidence } from "@/lib/ai-listing";
@@ -25,7 +25,11 @@ const EMPTY: Fields = {
   price_per_day: "", km_per_day: "250", extra_km_rate: "12", deposit: "", min_days: "1",
 };
 
-export function VanForm({ aiMode }: { aiMode: "claude" | "demo" }) {
+export interface BuilderChoice { id: number; name: string; city: string }
+
+/** `workshop` = the signed-in person's own builder profile: they can add showcase-only builds. `builders` = workshops a host can credit. */
+export function VanForm({ aiMode, workshop, builders = [] }: { aiMode: "claude" | "demo"; workshop?: BuilderChoice | null; builders?: BuilderChoice[] }) {
+  const [forRent, setForRent] = useState(!workshop);
   const [f, setF] = useState<Fields>(EMPTY);
   const [facilities, setFacilities] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<ListingDraft | null>(null);
@@ -99,12 +103,40 @@ export function VanForm({ aiMode }: { aiMode: "claude" | "demo" }) {
       {/* 1. AI listing builder */}
       <AiBuilder mode={aiMode} onDraft={applyDraft} />
 
+      {/* Builders: who built it, and is it for rent? */}
+      {workshop ? (
+        <section className="card space-y-4">
+          <h2 className="section-title flex items-center gap-2"><Hammer className="h-5 w-5 text-brand-500" /> A van you built</h2>
+          <input type="hidden" name="builder_id" value={workshop.id} />
+          <input type="hidden" name="for_rent" value={forRent ? "yes" : "no"} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            {([[false, "Showcase only", `Show it on ${workshop.name}'s page so people can ask for one like it.`], [true, "Also up for rent", "Renters can book it by the day, like any other van on Camper India."]] as const).map(([v, t, d]) => (
+              <button type="button" key={t} onClick={() => setForRent(v)} className={`cursor-pointer rounded-2xl p-4 text-left ring-1 transition ${forRent === v ? "bg-brand-50 ring-2 ring-brand-500" : "ring-stone-200 hover:ring-stone-400"}`}>
+                <span className="block font-bold">{t}</span>
+                <span className="block text-xs text-stone-500">{d}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : builders.length > 0 ? (
+        <section className="card space-y-2">
+          <label className="block">
+            <span className="label flex items-center gap-1.5"><Hammer className="h-3.5 w-3.5" /> Who built your van? (optional)</span>
+            <select name="builder_id" defaultValue="" className="input">
+              <option value="">I built it myself / not listed</option>
+              {builders.map((b) => <option key={b.id} value={b.id}>{b.name}, {b.city}</option>)}
+            </select>
+          </label>
+          <p className="text-xs text-stone-500">Your van will also show on the builder&apos;s page, which brings you renters.</p>
+        </section>
+      ) : null}
+
       {/* 2. Basics */}
       <section className="card grid gap-4 sm:grid-cols-2">
         <Step n={1} title="Basics" className="sm:col-span-2" />
         <Field label="Listing title" ai={ai("title")} className="sm:col-span-2"><input name="title" value={f.title} onChange={set("title")} required className="input" placeholder="e.g. Himalayan Wanderer: 4-berth Force Traveller" /></Field>
         <Field label="Description" ai={ai("description")} className="sm:col-span-2"><textarea name="description" value={f.description} onChange={set("description")} rows={draft ? 9 : 4} className="input" /></Field>
-        <Field label="Pick-up city" ai={ai("city")}><input name="city" value={f.city} onChange={set("city")} required className="input" /></Field>
+        <Field label={forRent ? "Pick-up city" : "City where it’s based"} ai={ai("city")}><input name="city" value={f.city} onChange={set("city")} required className="input" /></Field>
         <Field label="State" ai={ai("state")}><input name="state" value={f.state} onChange={set("state")} className="input" /></Field>
       </section>
 
@@ -174,7 +206,7 @@ export function VanForm({ aiMode }: { aiMode: "claude" | "demo" }) {
       </section>
 
       {/* 6. Pricing */}
-      <section className="card space-y-4">
+      {forRent && <section className="card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Step n={5} title="Pricing" />
           <button type="button" onClick={() => suggest()} className="btn-outline"><Lightbulb className="h-4 w-4 text-amber-500" /> Suggest a price</button>
@@ -197,15 +229,15 @@ export function VanForm({ aiMode }: { aiMode: "claude" | "demo" }) {
           <Field label="Deposit (₹)"><input name="deposit" type="number" min={0} value={f.deposit} onChange={set("deposit")} className="input" /></Field>
           <Field label="Min. trip (days)"><input name="min_days" type="number" min={1} max={60} value={f.min_days} onChange={set("min_days")} className="input" /></Field>
         </div>
-      </section>
+      </section>}
 
       {draft && (
         <label className="flex items-start gap-3 rounded-2xl bg-white p-4 text-sm ring-1 ring-stone-200">
           <input type="checkbox" required className="mt-0.5 h-4 w-4 accent-[var(--color-brand-500)]" />
-          <span>I've checked the details the AI filled in, and they match my van. <span className="text-stone-500">Renters book based on this listing.</span></span>
+          <span>I&apos;ve checked the details the AI filled in, and they match {workshop ? "this build" : "my van"}. <span className="text-stone-500">{forRent ? "Renters book based on this listing." : "Customers ask for quotes based on it."}</span></span>
         </label>
       )}
-      <button disabled={submitting} className="btn w-full py-4 text-base">{submitting ? "Publishing…" : "Publish listing"}</button>
+      <button disabled={submitting} className="btn w-full py-4 text-base">{submitting ? "Publishing…" : forRent ? "Publish listing" : "Add to my workshop page"}</button>
     </form>
   );
 }

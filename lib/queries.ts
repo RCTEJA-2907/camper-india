@@ -5,13 +5,15 @@ import type { Van } from "./types";
 
 const { vans, vanMedia, reviews, users, messages, conversations } = schema;
 
-export type VanCard = Van & { cover: string | null; rating: number | null; reviewCount: number };
+export type VanCard = Van & { cover: string | null; rating: number | null; reviewCount: number; builderName: string | null; builderSlug: string | null };
 
 export interface VanFilters {
   city?: string;
   sleeps?: number;
   type?: string;
   hostId?: number;
+  /** Vans this workshop built (for rent and showcase). */
+  builderId?: number;
   /** Only vans free for the whole [start, end) range. */
   start?: string;
   end?: string;
@@ -25,6 +27,9 @@ export async function listVans(f: VanFilters = {}): Promise<VanCard[]> {
   // Qualified on purpose: with no join, Drizzle prints a bare "id", which the subqueries below would read as their own id.
   const vanId = sql.raw(`"vans"."id"`);
   if (f.hostId) where.push(eq(vans.hostId, f.hostId));
+  if (f.builderId) where.push(eq(vans.builderId, f.builderId));
+  // Showcase-only builds appear on their owner's and builder's pages, never in rental search.
+  if (!f.hostId && !f.builderId) where.push(eq(vans.forRent, true));
   if (f.start && f.end && f.end > f.start) {
     where.push(sql`NOT EXISTS (SELECT 1 FROM bookings b WHERE b.van_id = ${vanId}
       AND b.status IN ('accepted','completed') AND b.start_date < ${f.end} AND b.end_date > ${f.start})`);
@@ -38,18 +43,24 @@ export async function listVans(f: VanFilters = {}): Promise<VanCard[]> {
       cover: sql<string | null>`(SELECT url FROM van_media m WHERE m.van_id = ${vanId} AND m.kind = 'image' ORDER BY sort LIMIT 1)`,
       rating: sql<string | null>`(SELECT AVG(rating) FROM reviews r WHERE r.van_id = ${vanId})`,
       reviewCount: sql<number>`(SELECT COUNT(*)::int FROM reviews r WHERE r.van_id = ${vanId})`,
+      builderName: sql<string | null>`(SELECT name FROM builders bl WHERE bl.id = "vans"."builder_id")`,
+      builderSlug: sql<string | null>`(SELECT slug FROM builders bl WHERE bl.id = "vans"."builder_id")`,
     })
     .from(vans)
     .where(where.length ? and(...where) : undefined)
     .orderBy(desc(vans.createdAt), desc(vans.id));
-  return rows.map((r) => ({ ...r.van, cover: r.cover, rating: r.rating ? Number(r.rating) : null, reviewCount: r.reviewCount }));
+  return rows.map((r) => ({ ...r.van, cover: r.cover, rating: r.rating ? Number(r.rating) : null, reviewCount: r.reviewCount, builderName: r.builderName, builderSlug: r.builderSlug }));
 }
 
 export async function getVan(id: number) {
   const [row] = await db
-    .select({ van: vans, hostName: users.name, hostCity: users.city })
+    .select({
+      van: vans, hostName: users.name, hostCity: users.city,
+      builder: { id: schema.builders.id, name: schema.builders.name, slug: schema.builders.slug, city: schema.builders.city, verified: schema.builders.verified, ownerId: schema.builders.ownerId },
+    })
     .from(vans)
     .innerJoin(users, eq(users.id, vans.hostId))
+    .leftJoin(schema.builders, eq(schema.builders.id, vans.builderId))
     .where(eq(vans.id, id));
   if (!row) return null;
   const [media, revs] = await Promise.all([
@@ -62,7 +73,7 @@ export async function getVan(id: number) {
       .orderBy(desc(reviews.id)),
   ]);
   const rating = revs.length ? revs.reduce((s, r) => s + r.rating, 0) / revs.length : null;
-  return { van: row.van, hostName: row.hostName, media, reviews: revs, rating };
+  return { van: row.van, hostName: row.hostName, builder: row.builder, media, reviews: revs, rating };
 }
 
 /** Price per day for this renter: an offer accepted in chat beats the listed price. */

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { requireHost } from "@/lib/auth";
 import { listBookings, listVans } from "@/lib/queries";
 import { bookingTab } from "@/lib/bookings";
 import { todayIso } from "@/lib/dates";
@@ -11,7 +11,7 @@ import { Stars } from "../components/Stars";
 export const dynamic = "force-dynamic";
 
 export default async function HostDashboard() {
-  const host = await requireUser("host");
+  const host = await requireHost();
   const today = todayIso();
   const [vans, rows] = await Promise.all([listVans({ hostId: host.id }), listBookings({ hostId: host.id })]);
   const requests = rows.filter((r) => bookingTab(r.booking, today) === "requests");

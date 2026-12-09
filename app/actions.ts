@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/lib/db";
 import { exists as storageExists, saveBuffer, uploadUrl } from "@/lib/storage";
-import { clearSession, requireUser, setSession } from "@/lib/auth";
+import { clearSession, requireUser, setSession, requireHost } from "@/lib/auth";
 import { landingFor } from "@/lib/auth/session";
 import { authConfig } from "@/lib/auth/config";
 import { FACILITY_BY_KEY } from "@/lib/facilities";
@@ -61,8 +61,14 @@ async function saveUpload(file: File): Promise<{ kind: "image" | "video"; url: s
 }
 
 export async function createVan(fd: FormData) {
-  const host = await requireUser("host");
+  const host = await requireHost();
   const sourceVideo = str(fd, "source_video_url") || null;
+  // Who built it: a builder's own workshop, or (for hosts) any builder they credit.
+  const mine = await db.query.builders.findFirst({ where: eq(schema.builders.ownerId, host.id) });
+  const creditId = num(fd, "builder_id");
+  const credited = creditId && (creditId === mine?.id || (await db.query.builders.findFirst({ where: eq(schema.builders.id, creditId) }))) ? creditId : null;
+  // Only builders can add a showcase-only van; everything a host lists is for rent.
+  const forRent = !mine || str(fd, "for_rent") !== "no";
   let aiDraft: unknown = null;
   try { aiDraft = JSON.parse(str(fd, "ai_draft") || "null"); } catch { /* ignore */ }
 
@@ -84,13 +90,15 @@ export async function createVan(fd: FormData) {
     mileageKmpl: num(fd, "mileage_kmpl") || null,
     facilities: fd.getAll("facilities").map(String).filter((k) => FACILITY_BY_KEY[k]),
     rules: str(fd, "rules"),
-    pricePerDay: num(fd, "price_per_day"),
-    kmPerDay: num(fd, "km_per_day"),
-    extraKmRate: num(fd, "extra_km_rate"),
-    deposit: num(fd, "deposit"),
+    pricePerDay: forRent ? num(fd, "price_per_day") : 0,
+    kmPerDay: forRent ? num(fd, "km_per_day") : 0,
+    extraKmRate: forRent ? num(fd, "extra_km_rate") : 0,
+    deposit: forRent ? num(fd, "deposit") : 0,
     minDays: Math.max(1, num(fd, "min_days") || 1),
     sourceVideoUrl: sourceVideo,
     aiDraft,
+    builderId: credited,
+    forRent,
   }).returning();
 
   // Photos first (the first one is the cover), then videos, then the YouTube/Instagram embed.
@@ -119,6 +127,7 @@ export async function createVan(fd: FormData) {
   if (media.length) await db.insert(vanMedia).values(media);
 
   revalidatePath("/");
+  if (credited) revalidatePath("/builders");
   redirect(`/vans/${van.id}?created=1`);
 }
 
@@ -132,7 +141,7 @@ async function ownVan(vanId: number, hostId: number) {
 
 /** Save section, caption, cover and removals for a van's photos (from /host/vans/:id/photos). */
 export async function updatePhotos(fd: FormData) {
-  const host = await requireUser("host");
+  const host = await requireHost();
   const van = await ownVan(num(fd, "vanId"), host.id);
   const media = await db.select().from(vanMedia).where(eq(vanMedia.vanId, van.id));
   const cover = num(fd, "cover");
@@ -156,7 +165,7 @@ export async function updatePhotos(fd: FormData) {
 
 /** Upload more photos straight into one section. */
 export async function addPhotos(fd: FormData) {
-  const host = await requireUser("host");
+  const host = await requireHost();
   const van = await ownVan(num(fd, "vanId"), host.id);
   const section = isSection(str(fd, "section")) ? str(fd, "section") : null;
   const [{ max }] = await db.select({ max: sql<number>`coalesce(max(${vanMedia.sort}), -1)` }).from(vanMedia).where(eq(vanMedia.vanId, van.id));
@@ -176,7 +185,7 @@ export type FormState = { error?: string; ok?: string } | undefined;
 
 /** Block days on the calendar. `end` is the last blocked day (inclusive), as the host picks it. */
 export async function blockDates(_: FormState, fd: FormData): Promise<FormState> {
-  const host = await requireUser("host");
+  const host = await requireHost();
   const van = await ownVan(num(fd, "vanId"), host.id);
   const start = str(fd, "start");
   const end = addDays(str(fd, "end") || start, 1);
@@ -194,7 +203,7 @@ export async function blockDates(_: FormState, fd: FormData): Promise<FormState>
 }
 
 export async function unblockDates(fd: FormData) {
-  const host = await requireUser("host");
+  const host = await requireHost();
   const van = await ownVan(num(fd, "vanId"), host.id);
   await db.delete(vanBlocks).where(and(eq(vanBlocks.id, num(fd, "blockId")), eq(vanBlocks.vanId, van.id)));
   revalidatePath(`/host/vans/${van.id}/calendar`);
@@ -202,7 +211,7 @@ export async function unblockDates(fd: FormData) {
 }
 
 export async function updateBookingRules(fd: FormData) {
-  const host = await requireUser("host");
+  const host = await requireHost();
   const van = await ownVan(num(fd, "vanId"), host.id);
   await db.update(vans).set({ minDays: Math.max(1, Math.min(60, num(fd, "min_days") || 1)) }).where(eq(vans.id, van.id));
   revalidatePath(`/host/vans/${van.id}/calendar`);

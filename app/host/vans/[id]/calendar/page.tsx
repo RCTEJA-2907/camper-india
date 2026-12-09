@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, eq, gt } from "drizzle-orm";
-import { requireUser } from "@/lib/auth";
+import { requireHost } from "@/lib/auth";
 import { db, schema } from "@/lib/db";
 import { calendarFor } from "@/lib/availability";
 import { addDays, addMonths, fmtDate, todayIso } from "@/lib/dates";
@@ -12,7 +12,7 @@ import { ArrowLeft, Ban, SlidersHorizontal } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export default async function VanCalendar({ params }: { params: Promise<{ id: string }> }) {
-  const host = await requireUser("host");
+  const host = await requireHost();
   const van = await db.query.vans.findFirst({ where: and(eq(schema.vans.id, Number((await params).id)), eq(schema.vans.hostId, host.id)) });
   if (!van) notFound();
   const today = todayIso();

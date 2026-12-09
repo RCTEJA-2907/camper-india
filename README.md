@@ -139,6 +139,10 @@ into a section on `/host/vans/:id/photos` (linked from the dashboard and the van
   customer then talk at `/quotes/:id`; the builder can attach a price and weeks (status new → quoted), the customer
   accepts or declines, either side can close. Phone numbers are swapped once a quote is accepted.
   Builders see requests on `/workshop` (nav badge for unread); customers on `/quotes`.
+- **Builders' vans**: builders add vans they built through the normal listing flow (`/host/vans/new`, with the
+  AI video builder), each with its own `/vans/:id` page. `vans.builder_id` credits the workshop; `vans.for_rent = false`
+  makes it a showcase build (hidden from rental search, no booking widget, "Get a quote for one like this" instead).
+  Hosts can credit a builder when they list a van. Hosts and builders both pass `requireHost()`.
 - Not built yet: WhatsApp/email alerts for new requests (needs a Meta template), admin tool to tick `verified`.
 - `/api/auth/next?to=/path` remembers a page and sends people to log in; after login they land back there.
 

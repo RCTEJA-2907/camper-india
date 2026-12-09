@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { UPLOAD_DIR, publishLocal, uploadUrl } from "@/lib/storage";
-import { currentUser } from "@/lib/auth";
+import { canHost, currentUser } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -15,7 +15,7 @@ const MAX_BYTES = 500 * 1024 * 1024;
 // disk (phone videos are big). Returns the stored name, which /api/ai/autofill then analyses.
 export async function POST(req: Request) {
   const user = await currentUser();
-  if (user?.role !== "host") return Response.json({ error: "Hosts only" }, { status: 401 });
+  if (!(await canHost(user))) return Response.json({ error: "Hosts only" }, { status: 401 });
   const ext = path.extname(decodeURIComponent(req.headers.get("x-filename") ?? "")).toLowerCase();
   if (!VIDEO_EXT.has(ext)) return Response.json({ error: "Upload an MP4, MOV or WebM video" }, { status: 400 });
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES) return Response.json({ error: "Videos up to 500 MB, please" }, { status: 413 });

@@ -2,7 +2,7 @@
 // to create a migration in /drizzle and `npm run db:migrate` to apply it.
 import { sql } from "drizzle-orm";
 import {
-  boolean, check, date, index, integer, jsonb, pgEnum, pgTable, real, serial, text, timestamp, unique,
+  type AnyPgColumn, boolean, check, date, index, integer, jsonb, pgEnum, pgTable, real, serial, text, timestamp, unique,
 } from "drizzle-orm/pg-core";
 
 export const roleEnum = pgEnum("role", ["renter", "host", "builder"]);
@@ -76,8 +76,13 @@ export const vans = pgTable("vans", {
   minDays: integer("min_days").notNull().default(1), // shortest trip the host accepts
   sourceVideoUrl: text("source_video_url"),
   aiDraft: jsonb("ai_draft"),
+  // The workshop that built this van (see `builders`, defined below). A builder's own vans and vans hosts
+  // credit to a builder both show on the builder's page.
+  builderId: integer("builder_id").references((): AnyPgColumn => builders.id, { onDelete: "set null" }),
+  // false = showcase only: on the builder's page and its own page, but not in rental search and not bookable.
+  forRent: boolean("for_rent").notNull().default(true),
   createdAt: createdAt(),
-}, (t) => [index("vans_city_idx").on(t.city), index("vans_host_idx").on(t.hostId)]);
+}, (t) => [index("vans_city_idx").on(t.city), index("vans_host_idx").on(t.hostId), index("vans_builder_idx").on(t.builderId)]);
 
 export const vanMedia = pgTable("van_media", {
   id: serial("id").primaryKey(),
@@ -310,6 +315,7 @@ export const quoteRequests = pgTable("quote_requests", {
   city: text("city").notNull().default(""),
   details: text("details").notNull().default(""),
   contactPhone: text("contact_phone"), // E.164; shared with the builder
+  vanId: integer("van_id").references(() => vans.id, { onDelete: "set null" }), // "I want one like this van"
   status: quoteStatusEnum("status").notNull().default("new"),
   quotedAmount: integer("quoted_amount"), // latest price the builder quoted
   quotedWeeks: integer("quoted_weeks"),

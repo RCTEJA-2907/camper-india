@@ -1,1 +1,1 @@
-export { currentUser, requireUser, setSession, clearSession } from "./session";
+export { currentUser, requireUser, requireHost, canHost, setSession, clearSession } from "./session";
