@@ -7,6 +7,7 @@ import { listVans } from "@/lib/queries";
 import { BuildVanCard } from "@/app/components/BuildVanCard";
 import { KIND_LABEL, SERVICE_LABEL, VEHICLE_LABEL, priceRange } from "@/lib/builders";
 import { YouTube } from "@/app/components/YouTube";
+import { SourceEmbed } from "@/app/components/SourceEmbed";
 import { HiddenNotice } from "@/app/components/HiddenNotice";
 import { isAdmin } from "@/lib/admin";
 
@@ -142,6 +143,21 @@ export default async function BuilderPage({ params }: { params: Promise<{ slug: 
                   {vans.map((v) => <BuildVanCard key={v.id} van={v} />)}
                 </div>
               )}
+            </section>
+          )}
+
+          {b.embeds.length > 0 && (
+            <section className="space-y-4">
+              <div>
+                <h2 className="section-title">{b.kind === "rental" ? "Their vans" : "Vans they've built"}, from their own channels</h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  Posted by {b.name} on {[...new Set(b.embeds.map((e) => (e.kind === "youtube" ? "YouTube" : "Instagram")))].join(" and ")}. Shown here for reference only, not bookable on Camper India.
+                  {b.website && <> More on <a href={b.website} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-brand-600 hover:underline">their website</a>.</>}
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {b.embeds.map((e) => <SourceEmbed key={e.id} e={e} />)}
+              </div>
             </section>
           )}
 

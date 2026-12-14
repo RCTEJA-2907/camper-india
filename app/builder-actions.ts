@@ -16,7 +16,7 @@ import { authConfig } from "@/lib/auth/config";
 import { flash } from "@/lib/flash";
 import type { ActionResult } from "@/lib/flash-shared";
 
-const { builders, builderMedia, quoteRequests, quoteMessages } = schema;
+const { builders, builderMedia, builderEmbeds, quoteRequests, quoteMessages } = schema;
 
 const str = (fd: FormData, k: string, max = 2000) => String(fd.get(k) ?? "").trim().slice(0, max);
 const int = (fd: FormData, k: string) => {
@@ -100,6 +100,11 @@ export async function saveBuilder(fd: FormData): Promise<ActionResult> {
     slug = await freeSlug(slugify(name));
     [{ id: builderId }] = await db.insert(builders).values({ ...values, ownerId: user.id, slug }).returning({ id: builders.id });
   }
+
+  // Embeds of their own posts that they untick stay out for good (removed_at, so the prefill never re-adds them).
+  const dropEmbeds = fd.getAll("remove_embed").map(Number).filter(Number.isInteger);
+  if (dropEmbeds.length)
+    await db.update(builderEmbeds).set({ removedAt: new Date().toISOString() }).where(and(eq(builderEmbeds.builderId, builderId), inArray(builderEmbeds.id, dropEmbeds)));
 
   // Photos: remove the ticked ones, update captions, add new uploads at the end.
   const media = await db.select().from(builderMedia).where(eq(builderMedia.builderId, builderId));

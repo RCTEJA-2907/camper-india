@@ -71,6 +71,13 @@
       "when": 1797251022684,
       "tag": "0009_builder_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797251927639,
+      "tag": "0010_builder_embeds",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@
 // Plain JS so the production image can run it.
 import pg from "pg";
 import { PREFILL_BUILDERS } from "./prefill-builders-data.mjs";
+import { PREFILL_EMBEDS } from "./prefill-embeds-data.mjs";
 
 const host = (url) => {
   if (!url) return null;
@@ -39,5 +40,22 @@ export async function prefillBuilders(db, { log = console.log } = {}) {
     added++;
   }
   log(added ? `Prefilled ${added} unclaimed builder pages` : "Prefilled builder pages up to date");
+
+  // Their own YouTube videos and Instagram posts, on pages nobody has claimed yet. Once a page is claimed
+  // the owner decides; an embed someone removed keeps its row (removed_at), so it never comes back.
+  let embeds = 0;
+  for (const [slug, list] of Object.entries(PREFILL_EMBEDS)) {
+    const { rows: [b] } = await db.query("SELECT id FROM builders WHERE slug = $1 AND owner_id IS NULL AND prefilled", [slug]);
+    if (!b) continue;
+    for (const [i, e] of list.entries()) {
+      const r = await db.query(
+        `INSERT INTO builder_embeds (builder_id, kind, ref, title, author, sort) VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (builder_id, kind, ref) DO NOTHING`,
+        [b.id, e.kind, e.ref, e.title ?? "", e.author ?? "", i],
+      );
+      embeds += r.rowCount ?? 0;
+    }
+  }
+  if (embeds) log(`Added ${embeds} YouTube and Instagram embeds to unclaimed pages`);
   return added;
 }

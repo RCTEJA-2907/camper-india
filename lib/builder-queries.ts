@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, ilike, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "./db";
 
-const { builders, builderMedia, quoteRequests, quoteMessages, users } = schema;
+const { builders, builderMedia, builderEmbeds, quoteRequests, quoteMessages, users } = schema;
 
 const coverSql = sql<string | null>`coalesce(${builders.coverUrl}, (SELECT url FROM builder_media m WHERE m.builder_id = "builders"."id" ORDER BY sort LIMIT 1))`;
 
@@ -59,8 +59,13 @@ export async function getBuilderBySlug(slug: string) {
     })
     .from(quoteRequests)
     .where(eq(quoteRequests.builderId, b.id));
-  return { ...b, media, stats };
+  const embeds = await builderEmbedsOf(b.id);
+  return { ...b, media, stats, embeds };
 }
+
+/** Their own YouTube videos and Instagram posts shown on the page (removed ones left out). */
+export const builderEmbedsOf = (builderId: number) =>
+  db.select().from(builderEmbeds).where(and(eq(builderEmbeds.builderId, builderId), isNull(builderEmbeds.removedAt))).orderBy(asc(builderEmbeds.sort), asc(builderEmbeds.id));
 
 export const builderOf = (userId: number) => db.query.builders.findFirst({ where: eq(builders.ownerId, userId) });
 

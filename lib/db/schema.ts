@@ -394,3 +394,19 @@ export const builderClaims = pgTable("builder_claims", {
   decidedBy: text("decided_by"), // admin email
   createdAt: createdAt(),
 }, (t) => [index("builder_claims_status_idx").on(t.status, t.createdAt), index("builder_claims_builder_idx").on(t.builderId)]);
+
+// Builds a business has posted on its own YouTube channel or Instagram, shown on its page through the
+// platforms' official embeds (never copied or rehosted), credited to them with a link back. Showcase
+// only: nothing here is bookable. The Camper India team adds them to unclaimed pages (scripts/
+// prefill-builders-data.mjs); owners can remove any of them, and a removed one is never added back.
+export const builderEmbeds = pgTable("builder_embeds", {
+  id: serial("id").primaryKey(),
+  builderId: integer("builder_id").notNull().references(() => builders.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // "youtube" (ref = video id) | "instagram" (ref = post or reel shortcode)
+  ref: text("ref").notNull(),
+  title: text("title").notNull().default(""), // what the van is, in a few words
+  author: text("author").notNull().default(""), // channel name or @handle the post is from
+  sort: integer("sort").notNull().default(0),
+  removedAt: timestamp("removed_at", { withTimezone: true, mode: "string" }),
+  createdAt: createdAt(),
+}, (t) => [unique("builder_embeds_ref_uq").on(t.builderId, t.kind, t.ref)]);
