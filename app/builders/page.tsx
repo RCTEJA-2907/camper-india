@@ -55,7 +55,10 @@ export default async function BuildersPage({ searchParams }: { searchParams: Pro
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="eyebrow">{filtered ? "Your search" : "All builders"}</p>
-            <h2 className="section-title mt-1">{list.length} builder{list.length === 1 ? "" : "s"} ready to quote</h2>
+            <h2 className="section-title mt-1">{list.length} builder{list.length === 1 ? "" : "s"} and caravan companies</h2>
+            {list.some((b) => !b.claimed) && (
+              <p className="mt-1 text-sm text-stone-500">Pages marked Unclaimed were started from public details and can&apos;t take quotes until the business claims them.</p>
+            )}
           </div>
           {filtered && (
             <Link href="/builders#list" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-600 hover:underline"><X className="h-4 w-4" /> Clear filters</Link>

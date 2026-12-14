@@ -13,6 +13,7 @@ import { drawScene, THEMES, type Theme } from "./scenes";
 import { CIRCUITS } from "./circuits-data";
 import { SEED_STORIES } from "./stories-data";
 import { SEED_BUILDERS } from "./builders-data";
+import { prefillBuilders } from "./prefill-builders.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const pool = new Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://camper:camper@localhost:5432/camper" });
@@ -30,7 +31,7 @@ function scene(name: string, kind: "outside" | "inside" | "camp", theme: Theme) 
 }
 
 async function main() {
-  await db.execute(sql`TRUNCATE quote_messages, quote_requests, builder_media, builders, story_cheers, stories, place_checkins, circuit_follows, circuit_stops, circuits, places, users, sessions, otp_codes, vans, van_media, bookings, booking_events, van_blocks, reviews, conversations, messages RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE builder_claims, quote_messages, quote_requests, builder_media, builders, story_cheers, stories, place_checkins, circuit_follows, circuit_stops, circuits, places, users, sessions, otp_codes, vans, van_media, bookings, booking_events, van_blocks, reviews, conversations, messages RESTART IDENTITY CASCADE`);
   fs.mkdirSync(path.join(root, "data", "uploads"), { recursive: true });
   const today = todayIso();
   const d = (n: number) => addDays(today, n);
@@ -335,6 +336,8 @@ async function main() {
   }, [], 2, false);
 
   console.log(`Seeded ${SEED_BUILDERS.length} builders and 4 quote requests.`);
+  // Plus the real businesses' unclaimed pages, as production has them.
+  await prefillBuilders(pool);
   console.log(`Seeded ${CIRCUITS.length} circuits, ${placeIds.size} places, ${SEED_STORIES.length} stories.`);
   console.log(`Seeded ${Object.keys(hosts).length + 1} hosts, ${Object.keys(renters).length} renters, ${vanRows.length} vans (today = ${today}).`);
   await pool.end();

@@ -20,7 +20,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const user = await requireUser(undefined, `/builders/${slug}/quote`);
   const b = await getBuilderBySlug(slug);
   if (!b || b.hiddenAt) notFound();
-  if (b.ownerId === user.id) redirect(`/builders/${slug}`);
+  // Unclaimed pages have nobody to answer yet.
+  if (b.ownerId === user.id || !b.ownerId) redirect(`/builders/${slug}`);
   const { van: vanParam } = await searchParams;
   // One open request per builder (requestQuote enforces it too): say so before they fill the form in.
   const open = await db.query.quoteRequests.findFirst({

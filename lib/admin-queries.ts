@@ -26,6 +26,8 @@ export async function overviewCounts() {
     ${n("SELECT count(*) FROM vans WHERE hidden_at IS NOT NULL")} AS vans_hidden,
     ${n("SELECT count(*) FROM builders")} AS builders,
     ${n("SELECT count(*) FROM builders WHERE verified")} AS builders_verified,
+    ${n("SELECT count(*) FROM builders WHERE owner_id IS NULL")} AS builders_unclaimed,
+    ${n("SELECT count(*) FROM builder_claims WHERE status = 'pending'")} AS claims_pending,
     ${n("SELECT count(*) FROM builders WHERE hidden_at IS NOT NULL")} AS builders_hidden,
     ${n("SELECT count(*) FROM quote_requests")} AS quotes,
     ${n("SELECT count(*) FROM quote_requests WHERE status IN ('new','quoted')")} AS quotes_open,
@@ -132,7 +134,7 @@ export async function adminBuilders(f: { q?: string; v?: Visibility; userId?: nu
       photos: sql<number>`(SELECT count(*)::int FROM builder_media m WHERE m.builder_id = "builders"."id")`,
     })
     .from(builders)
-    .innerJoin(users, eq(users.id, builders.ownerId))
+    .leftJoin(users, eq(users.id, builders.ownerId))
     .where(and(...where))
     .orderBy(desc(builders.createdAt), desc(builders.id))
     .limit(300);
@@ -209,4 +211,21 @@ export async function adminLog(f: { targetType?: string; targetId?: number; limi
   if (f.targetType) where.push(eq(adminActions.targetType, f.targetType));
   if (f.targetId) where.push(eq(adminActions.targetId, f.targetId));
   return db.select().from(adminActions).where(and(...where)).orderBy(desc(adminActions.createdAt), desc(adminActions.id)).limit(f.limit ?? 300);
+}
+
+/** Claims of prefilled pages and requests to change or take them down. Waiting ones first. */
+export async function adminClaims(f: { status?: string } = {}) {
+  const { builderClaims } = schema;
+  return db
+    .select({
+      claim: builderClaims, builderName: builders.name, builderSlug: builders.slug, builderOwnerId: builders.ownerId,
+      builderHidden: builders.hiddenAt, builderPhone: builders.phone, builderEmail: builders.contactEmail,
+      userName: users.name, userEmail: users.email, userPhone: users.phone,
+    })
+    .from(builderClaims)
+    .innerJoin(builders, eq(builders.id, builderClaims.builderId))
+    .leftJoin(users, eq(users.id, builderClaims.userId))
+    .where(f.status ? eq(builderClaims.status, f.status) : undefined)
+    .orderBy(sql`${builderClaims.status} = 'pending' DESC`, desc(builderClaims.createdAt))
+    .limit(300);
 }

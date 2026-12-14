@@ -21,7 +21,7 @@ export default async function EditWorkshop() {
       <div>
         <p className="eyebrow">Your workshop page</p>
         <h1 className="mt-1 text-3xl font-extrabold sm:text-4xl">Edit {b.name}</h1>
-        <p className="mt-1 text-stone-600">Your link stays <b>/builders/{b.slug}</b> even if you rename the workshop.</p>
+        <p className="mt-1 text-stone-600">Your short link stays <b>camperindia.com/b/{b.slug}</b> even if you rename the business.</p>
       </div>
       <BuilderForm b={b} media={media} />
     </div>

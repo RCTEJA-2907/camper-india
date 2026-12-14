@@ -5,6 +5,7 @@ import { and, eq, isNull, like } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { adminEmails, logAdminAction, requireAdmin, type ModTarget } from "@/lib/admin";
 import type { ActionResult } from "@/lib/flash-shared";
+import { giveClaim } from "@/lib/claims";
 
 // Every action here starts with requireAdmin(): the admin pages are hidden from others too, but these
 // endpoints can be called directly, so each one checks again on the server. Nothing is ever deleted:
@@ -143,4 +144,49 @@ export async function setVerified(fd: FormData): Promise<ActionResult> {
   await logAdminAction(admin, { action: verified ? "verify" : "unverify", targetType: "builder", targetId: builderId, targetLabel: b.name });
   revalidatePublic();
   return { ok: verified ? `${b.name} is now verified` : `Removed the verified tick from ${b.name}` };
+}
+
+/**
+ * Decide a waiting request about a builder page (/admin/claims): hand a claimed page to its owner,
+ * take a page down at the business's request, mark a correction as done, or turn a request down.
+ */
+export async function decideClaim(fd: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const claim = await db.query.builderClaims.findFirst({ where: eq(schema.builderClaims.id, id(fd)) });
+  if (!claim) return { error: "That request doesn't exist any more." };
+  if (claim.status !== "pending") return { error: "Someone has already dealt with that request." };
+  const b = await db.query.builders.findFirst({ where: eq(builders.id, claim.builderId) });
+  if (!b) return { error: "That page doesn't exist any more." };
+  const approve = str(fd, "decision") === "approve";
+  const note = str(fd, "note", 900);
+  const now = new Date().toISOString();
+  const close = (status: "approved" | "rejected") =>
+    db.update(schema.builderClaims).set({ status, decidedAt: now, decidedBy: admin.email }).where(eq(schema.builderClaims.id, claim.id));
+
+  if (!approve) {
+    await close("rejected");
+    if (claim.kind === "claim") await logAdminAction(admin, { action: "reject_claim", targetType: "builder", targetId: b.id, targetLabel: b.name, reason: note || `Claim by ${claim.name}` });
+    revalidatePath("/admin/claims");
+    return { ok: "Request turned down" };
+  }
+
+  if (claim.kind === "claim") {
+    if (!claim.userId) return { error: "The account that asked no longer exists." };
+    const err = await giveClaim(b.id, claim.userId, "review", admin.email);
+    if (err) return { error: err };
+    await logAdminAction(admin, { action: "approve_claim", targetType: "builder", targetId: b.id, targetLabel: b.name, reason: note || `Claimed by ${claim.name}` });
+    revalidatePublic();
+    return { ok: `${b.name} now belongs to ${claim.name}` };
+  }
+  if (claim.kind === "remove") {
+    const reason = `Owner asked us to remove it${note ? `: ${note}` : ""}`;
+    await db.update(builders).set({ hiddenAt: now, hiddenReason: reason }).where(eq(builders.id, b.id));
+    await close("approved");
+    await logAdminAction(admin, { action: "hide", targetType: "builder", targetId: b.id, targetLabel: b.name, reason });
+    revalidatePublic();
+    return { ok: `Hidden: ${b.name}` };
+  }
+  await close("approved");
+  revalidatePath("/admin/claims");
+  return { ok: "Marked as done" };
 }

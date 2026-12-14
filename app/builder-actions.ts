@@ -61,7 +61,7 @@ export async function saveBuilder(fd: FormData): Promise<ActionResult> {
   const phone = phoneRaw ? normalizePhone(phoneRaw) : null;
   if (phoneRaw && !phone) return { error: "That mobile number doesn't look right. Try 98765 43210." };
   const services = fd.getAll("services").map(String).filter((k) => SERVICE_KEYS.has(k));
-  if (!services.length) return { error: "Tick at least one thing you build." };
+  if (!services.length && existing?.kind !== "rental") return { error: "Tick at least one thing you build." };
   const videoLines = str(fd, "videos").split(/[\n,\s]+/).filter(Boolean);
   const videoIds = [...new Set(videoLines.map(youtubeId))];
   if (videoIds.includes(null)) return { error: "One of the video links isn't a YouTube link we can read." };
@@ -125,7 +125,7 @@ export async function saveBuilder(fd: FormData): Promise<ActionResult> {
   revalidatePath(`/builders/${slug}`);
   revalidatePath("/workshop");
   // Land on the public page, so they see exactly what customers see.
-  const publicUrl = `${new URL(authConfig.appUrl).host}/builders/${slug}`;
+  const publicUrl = `${new URL(authConfig.appUrl).host}/b/${slug}`;
   const note = skipped > 0 ? ` ${skipped} photo${skipped > 1 ? "s were" : " was"} skipped (only JPG, PNG, WebP or GIF up to 15 MB, ${MAX_PHOTOS} in all).` : "";
   if (existing) await flash("Workshop profile saved", { detail: `This is your public page.${note}`, href: "/workshop", cta: "Back to your dashboard" });
   else await flash("Your workshop is live on Camper India!", { detail: `Share ${publicUrl} on Instagram and WhatsApp so people can request quotes.${note}`, href: "/workshop", cta: "Go to your dashboard" });
@@ -140,7 +140,7 @@ export async function requestQuote(fd: FormData): Promise<ActionResult> {
   const user = await requireUser(undefined, `/builders/${slug}/quote`);
   const b = await db.query.builders.findFirst({ where: eq(builders.slug, slug) });
   if (!b || b.hiddenAt) redirect("/builders");
-  if (b.ownerId === user.id) redirect(`/builders/${slug}`);
+  if (b.ownerId === user.id || !b.ownerId) redirect(`/builders/${slug}`);
 
   // One open request per builder: send them to the conversation they already have.
   const open = await db.query.quoteRequests.findFirst({

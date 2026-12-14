@@ -85,7 +85,7 @@ export default async function VanPage({
       ? [<Gauge key="g" className="h-5 w-5" />, `${van.kmPerDay} km/day`, "Included free"]
       : [<Hammer key="g" className="h-5 w-5" />, van.year ? String(van.year) : "Custom", "Build"],
   ];
-  const quoteHref = builder ? `/builders/${builder.slug}/quote?van=${van.id}` : null;
+  const quoteHref = builder?.ownerId ? `/builders/${builder.slug}/quote?van=${van.id}` : null;
 
   return (
     <div className="space-y-10">

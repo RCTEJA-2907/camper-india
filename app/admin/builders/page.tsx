@@ -25,8 +25,8 @@ export default async function AdminBuilders({ searchParams }: { searchParams: Pr
               <HiddenTag at={b.hiddenAt} reason={b.hiddenReason} />
             </td>
             <td>
-              <UserLink id={ownerId} name={ownerName} />
-              <p className="text-xs text-stone-500">{ownerEmail ?? ""}{b.phone ? ` · ${b.phone}` : ""}</p>
+              {ownerId && ownerName ? <UserLink id={ownerId} name={ownerName} /> : <span className="text-xs font-bold text-brand-700">Unclaimed{b.prefilled ? " (prefilled)" : ""}</span>}
+              <p className="text-xs text-stone-500">{ownerEmail ?? b.contactEmail ?? ""}{b.phone ? ` · ${b.phone}` : ""}</p>
             </td>
             <td className="text-xs text-stone-600">
               <p>{priceRange(b.priceFrom, b.priceTo) ?? "No price"} · {b.buildsDone ?? "?"} builds</p>

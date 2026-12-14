@@ -11,6 +11,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "seed": "tsx scripts/seed.ts",
+    "prefill": "node scripts/run-prefill.mjs",
     "setup": "npm run db:migrate && npm run seed"
   },
   "engines": {

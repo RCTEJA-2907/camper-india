@@ -35,7 +35,7 @@ export default async function Browse({ searchParams }: { searchParams: Promise<R
     end: datesValid ? sp.end : undefined,
   });
   const user = await currentUser();
-  const [circuits, stories, builders] = await Promise.all([listCircuits(user?.id), listStories({ limit: 3 }), listBuilders({ limit: 4 })]);
+  const [circuits, stories, builders] = await Promise.all([listCircuits(user?.id), listStories({ limit: 3 }), listBuilders({ limit: 4, claimedOnly: true })]);
   const filtered = !!(sp.city || sp.sleeps || sp.type || sp.start);
   const withParam = (k: string, v: string) => {
     const q = new URLSearchParams(Object.entries(sp).filter(([, x]) => x) as [string, string][]);

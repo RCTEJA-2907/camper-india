@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import net from "node:net";
 import pg from "pg";
+import { prefillBuilders } from "./prefill-builders.mjs";
 
 // Node tries each of the database's IPv6 and IPv4 addresses for only 250 ms by default. When the app and
 // the database are on different continents (Railway Singapore → Neon Ohio is ~250 ms) every try times out
@@ -30,6 +31,8 @@ async function run() {
   const pool = new pg.Pool({ connectionString: url, max: 1, connectionTimeoutMillis: 15_000 });
   try {
     await migrate(drizzle(pool), { migrationsFolder: "./drizzle" });
+    // Unclaimed builder pages for businesses we've listed (adds new ones only). Never blocks a start.
+    await prefillBuilders(pool).catch((e) => console.error("Prefilling builder pages failed:", e));
   } finally {
     await pool.end().catch(() => {});
   }

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "./db";
 
 const { builders, builderMedia, quoteRequests, quoteMessages, users } = schema;
@@ -20,12 +20,15 @@ export interface BuilderCard {
   leadWeeks: number | null;
   buildsDone: number | null;
   verified: boolean;
+  kind: string;
+  claimed: boolean;
   cover: string | null;
   photos: number;
 }
 
-export async function listBuilders(f: { q?: string; service?: string; vehicle?: string; limit?: number } = {}): Promise<BuilderCard[]> {
+export async function listBuilders(f: { q?: string; service?: string; vehicle?: string; limit?: number; claimedOnly?: boolean } = {}): Promise<BuilderCard[]> {
   const where: (SQL | undefined)[] = [isNull(builders.hiddenAt)];
+  if (f.claimedOnly) where.push(isNotNull(builders.ownerId));
   if (f.q) where.push(or(ilike(builders.city, `%${f.q}%`), ilike(builders.state, `%${f.q}%`), ilike(builders.name, `%${f.q}%`)));
   if (f.service) where.push(sql`${f.service} = ANY(${builders.services})`);
   if (f.vehicle) where.push(sql`${f.vehicle} = ANY(${builders.baseVehicles})`);
@@ -34,12 +37,13 @@ export async function listBuilders(f: { q?: string; service?: string; vehicle?: 
       id: builders.id, slug: builders.slug, name: builders.name, tagline: builders.tagline, city: builders.city, state: builders.state,
       services: builders.services, baseVehicles: builders.baseVehicles, priceFrom: builders.priceFrom, priceTo: builders.priceTo,
       leadWeeks: builders.leadWeeks, buildsDone: builders.buildsDone, verified: builders.verified, cover: coverSql,
+      kind: builders.kind, claimed: sql<boolean>`${builders.ownerId} IS NOT NULL`,
       photos: sql<number>`(SELECT count(*)::int FROM builder_media m WHERE m.builder_id = "builders"."id")`,
     })
     .from(builders)
     .where(and(...where))
-    // Verified, then the most complete profiles, then newest.
-    .orderBy(desc(builders.verified), desc(sql`(SELECT count(*) FROM builder_media m WHERE m.builder_id = "builders"."id")`), desc(builders.id))
+    // Businesses on Camper India before unclaimed pages; then verified, the most complete profiles, newest.
+    .orderBy(desc(sql`${builders.ownerId} IS NOT NULL`), desc(builders.verified), desc(sql`(SELECT count(*) FROM builder_media m WHERE m.builder_id = "builders"."id")`), desc(builders.id))
     .limit(f.limit ?? 200);
   return rows;
 }
