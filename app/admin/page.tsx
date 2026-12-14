@@ -12,7 +12,8 @@ export default async function AdminHome() {
   const tiles = [
     { href: "/admin/users", icon: Users, label: "Users", value: c.users, sub: `${c.renters} renters · ${c.hosts} hosts · ${c.builder_accounts} builders`, week: c.users_week, alert: c.suspended ? `${c.suspended} suspended` : null },
     { href: "/admin/vans", icon: Caravan, label: "Vans", value: c.vans, sub: `${c.vans_for_rent} for rent · ${c.vans_showcase} showcase`, week: c.vans_week, alert: c.vans_hidden ? `${c.vans_hidden} hidden` : null },
-    { href: "/admin/builders", icon: Hammer, label: "Workshops", value: c.builders, sub: `${c.builders_verified} verified`, alert: c.builders_hidden ? `${c.builders_hidden} hidden` : null },
+    { href: "/admin/builders", icon: Hammer, label: "Workshops", value: c.builders, sub: `${c.builders_verified} verified · ${c.builders_unclaimed} unclaimed`, alert: c.builders_hidden ? `${c.builders_hidden} hidden` : null },
+    { href: "/admin/claims", icon: Flag, label: "Page claims", value: c.claims_pending, sub: "waiting for you to check", alert: c.claims_pending ? `${c.claims_pending} to check` : null },
     { href: "/admin/quotes", icon: MessageSquareQuote, label: "Quote requests", value: c.quotes, sub: `${c.quotes_open} open · ${c.quotes_accepted} accepted` },
     { href: "/admin/bookings", icon: CalendarCheck, label: "Bookings", value: c.bookings, sub: `${c.bookings_requested} waiting · ${c.bookings_accepted} confirmed · ${c.bookings_completed} done`, extra: `${inr(c.booking_value)} confirmed value` },
     { href: "/admin/stories", icon: BookOpen, label: "Stories", value: c.stories, alert: c.stories_hidden ? `${c.stories_hidden} hidden` : null },

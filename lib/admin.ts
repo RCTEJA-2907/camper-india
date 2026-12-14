@@ -55,7 +55,7 @@ export async function requireAdminPage(): Promise<{ user: User; email: string }>
 }
 
 export type ModTarget = "van" | "story" | "builder" | "review" | "user";
-export type ModAction = "hide" | "restore" | "suspend" | "unsuspend" | "verify" | "unverify";
+export type ModAction = "hide" | "restore" | "suspend" | "unsuspend" | "verify" | "unverify" | "approve_claim" | "reject_claim";
 
 /** Write one line to the audit log. */
 export async function logAdminAction(

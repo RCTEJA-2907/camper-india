@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, CalendarCheck, Caravan, Gauge, Hammer, MessageSquareQuote, ScrollText, Star, Users } from "lucide-react";
+import { BookOpen, CalendarCheck, Caravan, Flag, Gauge, Hammer, MessageSquareQuote, ScrollText, Star, Users } from "lucide-react";
 
 const ITEMS = [
   { href: "/admin", label: "Overview", icon: Gauge },
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/vans", label: "Vans", icon: Caravan },
   { href: "/admin/builders", label: "Workshops", icon: Hammer },
+  { href: "/admin/claims", label: "Page claims", icon: Flag },
   { href: "/admin/stories", label: "Stories", icon: BookOpen },
   { href: "/admin/reviews", label: "Reviews", icon: Star },
   { href: "/admin/bookings", label: "Bookings", icon: CalendarCheck },

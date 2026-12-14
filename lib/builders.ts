@@ -1,6 +1,13 @@
 // Campervan builders: the services they offer, the vehicles they build on, and quote-request choices.
 // Plain data, safe to import from client components.
 
+/** What a business on the builders pages does (builders.kind). */
+export const KIND_LABEL: Record<string, string> = {
+  builder: "Campervan builder",
+  rental: "Campervan rentals",
+  both: "Campervan builder and rentals",
+};
+
 export const BUILDER_SERVICES = [
   { key: "full_build", label: "Full campervan build" },
   { key: "motorhome", label: "Motorhome / coach build" },

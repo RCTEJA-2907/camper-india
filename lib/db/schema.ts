@@ -277,11 +277,18 @@ export const storyCheers = pgTable("story_cheers", {
 
 // ---------- builders: workshops that convert vans, and quote requests to them ----------
 
-// A campervan builder's public profile, shown at /builders/<slug>. Any account can own one (a host
-// who also builds vans keeps their host role). Services and base vehicles are keys from lib/builders.ts.
+// A campervan builder's (or rental company's) public profile, shown at /builders/<slug> (short link /b/<slug>).
+// Any account can own one (a host who also builds vans keeps their host role). Services and base vehicles are
+// keys from lib/builders.ts. Pages the Camper India team prefilled from public facts have no owner until the
+// business claims them (see builder_claims); claiming sets owner_id and claimed_at.
 export const builders = pgTable("builders", {
   id: serial("id").primaryKey(),
-  ownerId: integer("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }).unique(),
+  ownerId: integer("owner_id").references(() => users.id, { onDelete: "cascade" }).unique(), // null = unclaimed
+  kind: text("kind").notNull().default("builder"), // "builder" | "rental" | "both" (builds and rents vans)
+  prefilled: boolean("prefilled").notNull().default(false), // started by the Camper India team, not the business
+  claimedAt: timestamp("claimed_at", { withTimezone: true, mode: "string" }),
+  // The business's public email, from their own site. Never shown; a Google sign-in with it claims the page.
+  contactEmail: text("contact_email"),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(), // workshop / brand name
   tagline: text("tagline").notNull().default(""),
@@ -295,7 +302,7 @@ export const builders = pgTable("builders", {
   leadWeeks: integer("lead_weeks"), // usual weeks from go-ahead to hand-over
   buildsDone: integer("builds_done"),
   since: integer("since"), // year they started building
-  phone: text("phone"), // WhatsApp business number, shown once a quote is accepted
+  phone: text("phone"), // WhatsApp business number, shown once a quote is accepted; on unclaimed pages, used to verify a claim
   website: text("website"),
   instagram: text("instagram"), // handle, without @
   videoIds: text("video_ids").array().notNull().default(sql`'{}'::text[]`), // YouTube build tours
@@ -368,3 +375,38 @@ export const adminActions = pgTable("admin_actions", {
   reason: text("reason").notNull().default(""),
   createdAt: createdAt(),
 }, (t) => [index("admin_actions_target_idx").on(t.targetType, t.targetId), index("admin_actions_created_idx").on(t.createdAt)]);
+
+// Requests about prefilled pages: a business claiming its page, or asking for it to be taken down.
+// Claims that can't be proven on the spot (matching Google email, phone, or a WhatsApp code to the listed
+// number) wait here for the Camper India team at /admin/claims.
+export const builderClaims = pgTable("builder_claims", {
+  id: serial("id").primaryKey(),
+  builderId: integer("builder_id").notNull().references(() => builders.id, { onDelete: "cascade" }),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }), // null for take-down requests from people not signed in
+  kind: text("kind").notNull(), // "claim", or "remove" / "fix" (someone asks us to take the page down or correct it)
+  method: text("method").notNull(), // how it was proven: "email" | "phone" | "otp" | "review"
+  status: text("status").notNull().default("pending"), // "pending" | "approved" | "rejected"
+  name: text("name").notNull().default(""),
+  role: text("role").notNull().default(""), // e.g. founder, manager
+  contact: text("contact").notNull().default(""), // phone or email to reach them
+  note: text("note").notNull().default(""),
+  decidedAt: timestamp("decided_at", { withTimezone: true, mode: "string" }),
+  decidedBy: text("decided_by"), // admin email
+  createdAt: createdAt(),
+}, (t) => [index("builder_claims_status_idx").on(t.status, t.createdAt), index("builder_claims_builder_idx").on(t.builderId)]);
+
+// Builds a business has posted on its own YouTube channel or Instagram, shown on its page through the
+// platforms' official embeds (never copied or rehosted), credited to them with a link back. Showcase
+// only: nothing here is bookable. The Camper India team adds them to unclaimed pages (scripts/
+// prefill-builders-data.mjs); owners can remove any of them, and a removed one is never added back.
+export const builderEmbeds = pgTable("builder_embeds", {
+  id: serial("id").primaryKey(),
+  builderId: integer("builder_id").notNull().references(() => builders.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // "youtube" (ref = video id) | "instagram" (ref = post or reel shortcode)
+  ref: text("ref").notNull(),
+  title: text("title").notNull().default(""), // what the van is, in a few words
+  author: text("author").notNull().default(""), // channel name or @handle the post is from
+  sort: integer("sort").notNull().default(0),
+  removedAt: timestamp("removed_at", { withTimezone: true, mode: "string" }),
+  createdAt: createdAt(),
+}, (t) => [unique("builder_embeds_ref_uq").on(t.builderId, t.kind, t.ref)]);

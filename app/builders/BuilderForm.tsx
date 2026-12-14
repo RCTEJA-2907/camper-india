@@ -1,12 +1,13 @@
 import { Camera, Save } from "lucide-react";
 import type { Builder, BuilderMedia } from "@/lib/types";
+import { sourceUrl, type SourceEmbedT } from "@/app/components/SourceEmbed";
 import { BASE_VEHICLES, BUILDER_SERVICES } from "@/lib/builders";
 import { formatPhone } from "@/lib/phone";
 import { saveBuilder } from "@/app/builder-actions";
 import { ActionForm, FormError, SubmitButton } from "@/app/components/forms";
 
 /** Workshop profile: used to join (/builders/join) and to edit (/workshop/profile). */
-export function BuilderForm({ b, media = [], phone, city }: { b?: Builder | null; media?: BuilderMedia[]; phone?: string | null; city?: string | null }) {
+export function BuilderForm({ b, media = [], embeds = [], phone, city }: { b?: Builder | null; media?: BuilderMedia[]; embeds?: SourceEmbedT[]; phone?: string | null; city?: string | null }) {
   const p = b?.phone ?? phone;
   return (
     <ActionForm action={saveBuilder} className="space-y-8">
@@ -92,6 +93,22 @@ export function BuilderForm({ b, media = [], phone, city }: { b?: Builder | null
           <span className="text-xs text-stone-500">Outside, inside, kitchen, bed, electricals. Up to 24 photos, 15 MB each.</span>
           <input type="file" name="photos" accept="image/*" multiple className="mt-2 max-w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-ink-900 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-white" />
         </label>
+        {embeds.length > 0 && (
+          <div className="space-y-2">
+            <p className="label">From your YouTube and Instagram</p>
+            <p className="text-xs text-stone-500">We added these posts of yours to your page, embedded from your own accounts. Tick any you don&apos;t want shown.</p>
+            <ul className="divide-y divide-stone-100 rounded-2xl ring-1 ring-stone-200">
+              {embeds.map((e) => (
+                <li key={e.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                  <a href={sourceUrl(e)} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate hover:text-brand-600 hover:underline">
+                    {e.kind === "youtube" ? "YouTube" : "Instagram"}: {e.title || e.ref}
+                  </a>
+                  <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-semibold text-rose-600"><input type="checkbox" name="remove_embed" value={e.id} className="accent-rose-600" /> Remove</label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <label className="block">
           <span className="label">YouTube build tours (one link per line)</span>
           <textarea name="videos" rows={2} defaultValue={b?.videoIds.map((id) => `https://youtu.be/${id}`).join("\n")} placeholder="https://youtu.be/..." className="input" />
