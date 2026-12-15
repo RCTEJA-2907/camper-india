@@ -14,8 +14,23 @@ import { SubmitButton } from "@/app/components/forms";
 
 import { HiddenNotice } from "@/app/components/HiddenNotice";
 import { isAdmin } from "@/lib/admin";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const id = Number((await params).id);
+  if (!Number.isInteger(id) || id <= 0) return {};
+  const s = await db.query.stories.findFirst({ where: eq(schema.stories.id, id) });
+  if (!s || s.hiddenAt) return {};
+  return {
+    title: `${s.title} · Camper India`,
+    description: (s.excerpt || s.body).replace(/\s+/g, " ").slice(0, 160),
+    alternates: { canonical: `/stories/${s.id}` },
+    openGraph: { type: "article", title: s.title },
+  };
+}
 
 const monthLabel = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 

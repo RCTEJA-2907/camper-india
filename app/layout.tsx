@@ -11,13 +11,24 @@ import { Avatar } from "./components/Avatar";
 import { Logo } from "./components/Logo";
 import { NavLink } from "./components/NavLink";
 import { Toaster } from "./components/Toaster";
+import { authConfig } from "@/lib/auth/config";
+import { GUIDES } from "@/lib/guides";
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
 const bricolage = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage", display: "swap" });
 
+const description = "Rent campervans and motorhomes from owners across India, and plan road trips with route guides, circuits and traveller stories.";
+
 export const metadata: Metadata = {
-  title: "Camper India",
-  description: "Rent campervans and motorhomes from hosts across India",
+  metadataBase: new URL(authConfig.appUrl),
+  title: "Camper India: campervan rental and road trips across India",
+  description,
+  applicationName: "Camper India",
+  keywords: ["campervan rental India", "caravan rental", "motorhome hire India", "campervan road trip", "vanlife India", "campervan builders India"],
+  openGraph: { type: "website", siteName: "Camper India", locale: "en_IN", title: "Camper India", description, url: "/" },
+  twitter: { card: "summary_large_image", title: "Camper India", description },
+  // Google Search Console "HTML tag" check. Not needed when the domain is verified through a DNS TXT record.
+  verification: process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : undefined,
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -80,6 +91,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Link href="/" className="block hover:text-white">Explore vans</Link>
               <Link href="/circuits" className="block hover:text-white">Campervan circuits</Link>
               <Link href="/stories" className="block hover:text-white">Travel stories</Link>
+              <Link href="/guides" className="block hover:text-white">Road trip guides</Link>
               {user?.role === "renter" && <Link href="/trips" className="block hover:text-white">My trips</Link>}
             </div>
             <div className="space-y-2 text-sm">
@@ -91,6 +103,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Link href={quotes?.builder ? "/workshop" : "/builders/join"} className="block hover:text-white">{quotes?.builder ? "Your workshop" : "List your workshop"}</Link>
             </div>
           </div>
+          <nav aria-label="Campervan guides" className="mx-auto flex max-w-7xl flex-wrap gap-x-5 gap-y-2 border-t border-white/10 px-4 py-5 text-sm sm:px-6">
+            {GUIDES.map((g) => <Link key={g.slug} href={`/${g.slug}`} className="hover:text-white">{g.title}</Link>)}
+          </nav>
           <p className="mx-auto max-w-7xl border-t border-white/10 px-4 py-5 text-xs text-white/40 sm:px-6">Camper India MVP · demo build</p>
         </footer>
       </body>
