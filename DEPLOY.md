@@ -79,3 +79,16 @@ To load the demo vans into the production database once (this **wipes all data**
 ## Costs to expect at launch
 
 Railway Hobby about $5-10/month, Neon free, R2 free up to 10 GB, domain about $10.50/year (camperindia.com at Cloudflare), plus Claude API usage per AI listing.
+
+## Google Search Console (SEO)
+
+The site serves `/robots.txt` and `/sitemap.xml` (guides, circuits, vans, stories and builder pages, built on every request). To get it into Google:
+
+1. Open https://search.google.com/search-console, click **Add property** and choose **Domain**. Enter `camperindia.com`.
+2. Google shows a `google-site-verification=…` TXT record. In Cloudflare, go to camperindia.com → **DNS** → **Add record**: type `TXT`, name `@`, content = that whole value. Save, wait a minute, then click **Verify** in Search Console.
+3. In Search Console, open **Sitemaps** and submit `https://camperindia.com/sitemap.xml`.
+4. Use **URL inspection** on `https://camperindia.com/spiti` (and the other guides) and click **Request indexing** to speed up the first crawl.
+
+If you'd rather use the HTML-tag method (URL-prefix property), set the Railway variable `GOOGLE_SITE_VERIFICATION` to the tag's `content` value and redeploy.
+
+Guides live in `lib/guides.ts` and are served at short URLs (`/spiti`, `/kerala`, `/coorg`, `/konkan`, `/rajasthan`); `/guides` lists them. Add a guide by adding an entry there.

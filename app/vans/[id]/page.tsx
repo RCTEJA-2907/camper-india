@@ -25,6 +25,20 @@ import { isAdmin } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const id = Number((await params).id);
+  if (!Number.isInteger(id) || id <= 0) return {};
+  const v = await db.query.vans.findFirst({ where: eq(schema.vans.id, id) });
+  if (!v || v.hiddenAt) return {};
+  const what = v.forRent ? `${v.type} for rent in ${v.city}` : `${v.type} in ${v.city}`;
+  const price = v.forRent ? ` From ${inr(v.pricePerDay)}/day with ${v.kmPerDay} free km a day.` : "";
+  return {
+    title: `${v.title}, ${what} · Camper India`,
+    description: `Sleeps ${v.sleeps}, seats ${v.seats}.${price} ${v.description}`.slice(0, 160),
+    alternates: { canonical: `/vans/${v.id}` },
+  };
+}
+
 export default async function VanPage({
   params,
 }: {

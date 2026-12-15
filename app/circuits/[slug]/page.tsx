@@ -12,8 +12,18 @@ import { RouteMap } from "@/app/components/RouteMap";
 import { StoryCard } from "@/app/components/StoryCard";
 import { VanCard } from "@/app/components/VanCard";
 import { SubmitButton } from "@/app/components/forms";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/lib/db";
+import { GUIDES } from "@/lib/guides";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const c = await db.query.circuits.findFirst({ where: eq(schema.circuits.slug, (await params).slug) });
+  if (!c) return {};
+  const description = `${c.tagline}. ${c.days} days, ${c.distanceKm.toLocaleString("en-IN")} km from ${c.startCity} to ${c.endCity} by campervan. Best season: ${c.bestSeason}.`;
+  return { title: `${c.title} by campervan: route and stops · Camper India`, description, alternates: { canonical: `/circuits/${c.slug}` } };
+}
 
 function mapsUrl(stops: { lat: number; lng: number }[]) {
   const ll = (p: { lat: number; lng: number }) => `${p.lat},${p.lng}`;
@@ -43,6 +53,7 @@ export default async function CircuitPage({ params, searchParams }: { params: Pr
   const done = stops.filter((s) => s.checkedAt).length;
   const pct = stops.length ? Math.round((done / stops.length) * 100) : 0;
   const nextStop = stops.find((s) => !s.checkedAt);
+  const guide = GUIDES.find((g) => g.circuitSlug === c.slug);
 
   return (
     <div className="space-y-12">
@@ -115,6 +126,11 @@ export default async function CircuitPage({ params, searchParams }: { params: Pr
           <div className="space-y-3">
             <p className="eyebrow">The route</p>
             <p className="max-w-2xl text-stone-700">{c.description}</p>
+            {guide && (
+              <Link href={`/${guide.slug}`} className="inline-flex items-center gap-1 text-sm font-bold text-brand-600 hover:underline">
+                Read the full guide: where to park, permits and when to go →
+              </Link>
+            )}
           </div>
           <ol id="stops" className="relative scroll-mt-24 space-y-4 before:absolute before:top-6 before:bottom-6 before:left-[22px] before:w-0.5 before:bg-stone-200">
             {stops.map((s, i) => {
